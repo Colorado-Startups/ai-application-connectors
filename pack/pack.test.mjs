@@ -402,3 +402,100 @@ test('runPackCli writes all targets including --directory-bundle and blocks syml
     rmSync(outer, { recursive: true, force: true });
   }
 });
+
+test('pack builders reject unsafe manifest ids and traversal paths', () => {
+  const baseOpenAi = {
+    id: 'demo-app',
+    displayName: 'Demo App',
+    shortDescription: 'Fictional OpenAI plugin',
+    version: '1.0.0',
+    websiteURL: 'https://demo.example.org',
+    supportURL: 'https://demo.example.org/support',
+    privacyPolicyURL: 'https://demo.example.org/privacy',
+    termsOfServiceURL: 'https://demo.example.org/terms',
+    mcpUrl: 'https://demo.example.org/mcp',
+    tools: sampleTools(),
+  };
+  const baseMcpb = {
+    id: 'demo-app',
+    displayName: 'Demo App',
+    version: '1.0.0',
+    description: 'Fictional MCPB bundle.',
+    server: {
+      type: 'node',
+      entry_point: 'dist/index.js',
+      mcp_config: { command: 'node', args: ['dist/index.js'] },
+    },
+    tools: sampleTools(),
+  };
+  const baseM365 = {
+    id: 'demo-app',
+    appId: '11111111-2222-4333-8444-555555555555',
+    name: 'Demo App',
+    shortDescription: 'Fictional M365 agent',
+    version: '1.0.0',
+    websiteUrl: 'https://demo.example.org',
+    privacyUrl: 'https://demo.example.org/privacy',
+    termsOfUseUrl: 'https://demo.example.org/terms',
+    mcpUrl: 'https://demo.example.org/mcp',
+    tools: sampleTools(),
+  };
+
+  const badIds = [
+    '../evil/path',
+    'nested/dir',
+    'nested\\dir',
+    'a..b',
+    'has space',
+    '__proto__',
+    'constructor',
+    'prototype',
+    '.hidden',
+    'trailing.',
+  ];
+  for (const id of badIds) {
+    assert.throws(() => buildOpenAiPluginBundle({ ...baseOpenAi, id }), TypeError, `openai id: ${id}`);
+    assert.throws(() => buildMcpbBundle({ ...baseMcpb, id }), TypeError, `mcpb id: ${id}`);
+    assert.throws(() => buildM365Bundle({ ...baseM365, id }), TypeError, `m365 id: ${id}`);
+  }
+
+  for (const id of ['demo-app', 'demo_app', 'com.example.demo']) {
+    assert.equal(buildOpenAiPluginBundle({ ...baseOpenAi, id }).pluginJson.name, id);
+    assert.equal(buildMcpbBundle({ ...baseMcpb, id }).manifest.name, id);
+    assert.equal(buildM365Bundle({ ...baseM365, id }).declarativeAgentJson.id, id);
+  }
+
+  const badEntryPoints = ['../../escape.js', '/abs/index.js', 'dist\\index.js', 'dist/index.js\0', './../escape.js', 'dist//index.js'];
+  for (const entryPoint of badEntryPoints) {
+    assert.throws(
+      () => buildMcpbBundle({ ...baseMcpb, server: { ...baseMcpb.server, entry_point: entryPoint } }),
+      TypeError,
+      `entry_point: ${entryPoint}`,
+    );
+  }
+
+  const badOpenAiPaths = ['../evil.png', '/etc/passwd', 'assets\\logo.png', 'skills/a\0b.md', './../escape.md', '././skills/SKILL.md'];
+  for (const p of badOpenAiPaths) {
+    assert.throws(() => buildOpenAiPluginBundle({ ...baseOpenAi, composerIconPath: p }), TypeError, `composerIconPath: ${p}`);
+    assert.throws(() => buildOpenAiPluginBundle({ ...baseOpenAi, logoPath: p }), TypeError, `logoPath: ${p}`);
+    assert.throws(() => buildOpenAiPluginBundle({ ...baseOpenAi, onboardingSkill: p }), TypeError, `onboardingSkill: ${p}`);
+  }
+  const okOpenAi = buildOpenAiPluginBundle({
+    ...baseOpenAi,
+    composerIconPath: 'assets/icon.png',
+    logoPath: './assets/logo.png',
+    onboardingSkill: './skills/demo-app/SKILL.md',
+  });
+  assert.equal(okOpenAi.pluginJson.extensions['com.openai'].interface.composerIcon, 'assets/icon.png');
+  assert.equal(okOpenAi.pluginJson.extensions['com.openai'].interface.logo, './assets/logo.png');
+  assert.equal(okOpenAi.pluginJson.extensions['com.openai'].onboardingSkill, './skills/demo-app/SKILL.md');
+
+  const badM365Icons = ['../color.png', '/color.png', 'icons\\outline.png', 'color.png\0'];
+  for (const icon of badM365Icons) {
+    assert.throws(() => buildM365Bundle({ ...baseM365, colorIcon: icon }), TypeError, `colorIcon: ${icon}`);
+    assert.throws(() => buildM365Bundle({ ...baseM365, outlineIcon: icon }), TypeError, `outlineIcon: ${icon}`);
+  }
+  const okM365 = buildM365Bundle({ ...baseM365, colorIcon: 'icons/color.png', outlineIcon: 'outline.png' });
+  assert.equal(okM365.manifestJson.icons.color, 'icons/color.png');
+  assert.equal(okM365.manifestJson.icons.outline, 'outline.png');
+});

@@ -35,6 +35,9 @@ function truncateCodePoints(text, max) {
   return Array.from(String(text).toWellFormed()).slice(0, max).join('');
 }
 
+const FORBIDDEN_MANIFEST_IDS = new Set(['__proto__', 'constructor', 'prototype']);
+const MANIFEST_ID_RE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9_-])?$/;
+
 function requireNonEmptyString(value, label) {
   if (typeof value !== 'string' || !value.trim()) {
     throw new TypeError(`${label} must be a non-empty string`);
@@ -43,6 +46,37 @@ function requireNonEmptyString(value, label) {
     throw new TypeError(`${label} contains unpaired UTF-16 surrogate`);
   }
   return value.trim();
+}
+
+function requireSafeManifestId(value, label = 'id') {
+  const clean = requireNonEmptyString(value, label);
+  if (!MANIFEST_ID_RE.test(clean) || clean.includes('..') || FORBIDDEN_MANIFEST_IDS.has(clean)) {
+    throw new TypeError(`${label} must be a safe identifier without path separators, traversal segments, whitespace, or prototype keys`);
+  }
+  return clean;
+}
+
+function requireSafeRelativePath(value, label) {
+  const clean = requireNonEmptyString(value, label);
+  for (let i = 0; i < clean.length; i += 1) {
+    const code = clean.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      throw new TypeError(`${label} contains control characters`);
+    }
+  }
+  if (clean.includes('\\') || clean.startsWith('/') || /^[A-Za-z]:/.test(clean)) {
+    throw new TypeError(`${label} must be a safe relative path`);
+  }
+  const checkTarget = clean.startsWith('./') ? clean.slice(2) : clean;
+  if (!checkTarget) {
+    throw new TypeError(`${label} must be a safe relative path`);
+  }
+  for (const seg of checkTarget.split('/')) {
+    if (!seg || seg === '.' || seg === '..') {
+      throw new TypeError(`${label} contains unsafe path segment: ${clean}`);
+    }
+  }
+  return clean;
 }
 
 export function assertSafePublicUrl(rawUrl, label = 'URL', opts = {}) {
@@ -240,7 +274,7 @@ function validateMcpbServer(server) {
   if (!MCPB_SERVER_TYPES.has(type)) {
     throw new TypeError(`MCPB server.type must be node, python, or binary (got ${type})`);
   }
-  const entryPoint = requireNonEmptyString(server.entry_point, 'server.entry_point');
+  const entryPoint = requireSafeRelativePath(server.entry_point, 'server.entry_point');
   if (!isPlainObject(server.mcp_config)) {
     throw new TypeError('MCPB server.mcp_config must be an object with command');
   }
@@ -266,7 +300,7 @@ export function buildMcpbBundle(config) {
   if (!isPlainObject(config)) {
     throw new TypeError('config must be an object');
   }
-  const id = requireNonEmptyString(config.id || config.name, 'id');
+  const id = requireSafeManifestId(config.id || config.name, 'id');
   const displayName = requireNonEmptyString(config.displayName || config.title, 'displayName');
   const version = requireNonEmptyString(config.version, 'version');
   const description = requireNonEmptyString(config.description, 'description');
@@ -355,7 +389,7 @@ export function buildOpenAiPluginBundle(config) {
   if (!isPlainObject(config)) {
     throw new TypeError('config must be an object');
   }
-  const id = requireNonEmptyString(config.id, 'id');
+  const id = requireSafeManifestId(config.id, 'id');
   const displayName = requireNonEmptyString(config.displayName || config.title, 'displayName');
   const shortDescription = requireNonEmptyString(config.shortDescription, 'shortDescription');
   const longDescription = requireNonEmptyString(config.longDescription || config.description || shortDescription, 'longDescription');
@@ -371,6 +405,15 @@ export function buildOpenAiPluginBundle(config) {
   const mcpSchema = config.mcpSchema
     ? assertSafePublicUrl(config.mcpSchema, 'mcpSchema').toString()
     : 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json';
+  const composerIconPath = config.composerIconPath !== undefined && config.composerIconPath !== null && config.composerIconPath !== ''
+    ? requireSafeRelativePath(config.composerIconPath, 'composerIconPath')
+    : undefined;
+  const logoPath = config.logoPath !== undefined && config.logoPath !== null && config.logoPath !== ''
+    ? requireSafeRelativePath(config.logoPath, 'logoPath')
+    : undefined;
+  const onboardingSkill = config.onboardingSkill !== undefined && config.onboardingSkill !== null && config.onboardingSkill !== ''
+    ? requireSafeRelativePath(config.onboardingSkill, 'onboardingSkill')
+    : undefined;
 
   if (Array.isArray(config.tools)) {
     validateToolAnnotations(config.tools);
@@ -410,13 +453,11 @@ export function buildOpenAiPluginBundle(config) {
           privacyPolicyURL,
           termsOfServiceURL,
           ...(Array.isArray(config.defaultPrompt) ? { defaultPrompt: config.defaultPrompt } : {}),
-          ...(config.composerIconPath ? { composerIcon: config.composerIconPath } : {}),
-          ...(config.logoPath ? { logo: config.logoPath } : {}),
+          ...(composerIconPath ? { composerIcon: composerIconPath } : {}),
+          ...(logoPath ? { logo: logoPath } : {}),
           ...(config.brandColor ? { brandColor: config.brandColor } : {}),
         },
-        ...(typeof config.onboardingSkill === 'string' && config.onboardingSkill.trim()
-          ? { onboardingSkill: config.onboardingSkill.trim() }
-          : {}),
+        ...(onboardingSkill ? { onboardingSkill } : {}),
         ...(isPlainObject(config.review) ? { review: config.review } : {}),
         ...(isPlainObject(config.publication) ? { publication: config.publication } : {}),
       },
@@ -466,7 +507,7 @@ export function buildM365Bundle(config) {
   if (!isPlainObject(config)) {
     throw new TypeError('config must be an object');
   }
-  const id = requireNonEmptyString(config.id, 'id');
+  const id = requireSafeManifestId(config.id, 'id');
   const appId = requireNonEmptyString(config.appId, 'appId');
   const name = requireNonEmptyString(config.title || config.name, 'name');
   const shortDescription = requireNonEmptyString(config.shortDescription, 'shortDescription');
@@ -476,6 +517,12 @@ export function buildM365Bundle(config) {
   const privacyUrl = assertSafePublicUrl(config.privacyUrl, 'privacyUrl').toString();
   const termsOfUseUrl = assertSafePublicUrl(config.termsOfUseUrl || config.termsUrl, 'termsOfUseUrl').toString();
   const mcpUrl = assertSafePublicUrl(config.mcpUrl, 'mcpUrl').toString();
+  const colorIcon = config.colorIcon !== undefined && config.colorIcon !== null && config.colorIcon !== ''
+    ? requireSafeRelativePath(config.colorIcon, 'colorIcon')
+    : 'color.png';
+  const outlineIcon = config.outlineIcon !== undefined && config.outlineIcon !== null && config.outlineIcon !== ''
+    ? requireSafeRelativePath(config.outlineIcon, 'outlineIcon')
+    : 'outline.png';
   const tools = validateToolAnnotations(config.tools);
   const rawAuthType = config.auth?.type ?? 'none';
   if (rawAuthType !== 'none' && rawAuthType !== 'oauth') {
@@ -509,8 +556,8 @@ export function buildM365Bundle(config) {
     name: { short: truncateCodePoints(name, 30), full: name },
     description: { short: truncateCodePoints(shortDescription, 80), full: truncateCodePoints(longDescription, 4000) },
     icons: {
-      color: config.colorIcon || 'color.png',
-      outline: config.outlineIcon || 'outline.png',
+      color: colorIcon,
+      outline: outlineIcon,
     },
     accentColor: config.accentColor || '#1f2937',
     copilotAgents: {
