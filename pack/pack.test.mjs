@@ -287,8 +287,33 @@ test('multi-directory packagers build Claude, OpenAI Apps, and unified client bu
   assert.equal(Object.keys(pkg.clientConfigs).length, 20);
   assert.ok(pkg.clientConfigs.hermes);
   assert.ok(pkg.clientConfigs.boodlebox);
+  assert.equal(pkg.openaiAppsManifest.name, 'Demo App');
+  assert.equal(pkg.claudeDirectorySubmission.serverName, 'Demo App');
   assert.ok(pkg.m365);
   assert.equal(pkg.m365.manifestJson.manifestVersion, '1.24');
+  assert.equal(pkg.m365.manifestJson.accentColor, '#1f2937');
+  assert.equal(pkg.m365.manifestJson.developer.termsOfUseUrl, 'https://demo.example.org/terms');
+
+  assert.throws(
+    () => buildOpenAiPluginBundle({
+      id: 'bad-oauth-client',
+      displayName: 'Bad OAuth Client',
+      shortDescription: 'Primitive client check',
+      version: '1.0.0',
+      websiteURL: 'https://demo.example.org',
+      supportURL: 'https://demo.example.org/support',
+      privacyPolicyURL: 'https://demo.example.org/privacy',
+      termsOfServiceURL: 'https://demo.example.org/terms',
+      mcpUrl: 'https://demo.example.org/mcp',
+      authType: 'oauth',
+      oauth: {
+        client: 'not-an-object',
+        authorizationUrl: 'https://demo.example.org/authorize',
+        tokenUrl: 'https://demo.example.org/token',
+      },
+    }),
+    /oauth\.client object is required/,
+  );
 
   assert.throws(
     () => validateToolAnnotations([{ name: 'bad', description: 'missing title', inputSchema: { type: 'object' }, annotations: {} }]),

@@ -312,11 +312,11 @@ function buildOpenAiOAuthAuth(oauth) {
   if (!isPlainObject(oauth)) {
     throw new TypeError('OpenAI oauth authType requires an oauth configuration object');
   }
-  if ('clientSecret' in oauth || 'client_secret' in oauth || 'clientSecret' in (oauth.client || {}) || 'client_secret' in (oauth.client || {})) {
-    throw new TypeError('OpenAI plugin bundle must never contain client secrets');
-  }
   if (!isPlainObject(oauth.client)) {
     throw new TypeError('oauth.client object is required (mode: dcr | provided | cimd)');
+  }
+  if ('clientSecret' in oauth || 'client_secret' in oauth || 'clientSecret' in oauth.client || 'client_secret' in oauth.client) {
+    throw new TypeError('OpenAI plugin bundle must never contain client secrets');
   }
   const clientMode = requireNonEmptyString(oauth.client.mode, 'oauth.client.mode');
   if (!OPENAI_CLIENT_MODES.has(clientMode)) {
@@ -468,7 +468,7 @@ export function buildM365Bundle(config) {
   }
   const id = requireNonEmptyString(config.id, 'id');
   const appId = requireNonEmptyString(config.appId, 'appId');
-  const name = requireNonEmptyString(config.name || config.title, 'name');
+  const name = requireNonEmptyString(config.title || config.name, 'name');
   const shortDescription = requireNonEmptyString(config.shortDescription, 'shortDescription');
   const longDescription = requireNonEmptyString(config.longDescription || shortDescription, 'longDescription');
   const version = requireNonEmptyString(config.version, 'version');
@@ -512,7 +512,7 @@ export function buildM365Bundle(config) {
       color: config.colorIcon || 'color.png',
       outline: config.outlineIcon || 'outline.png',
     },
-    accentColor: config.accentColor || '#002868',
+    accentColor: config.accentColor || '#1f2937',
     copilotAgents: {
       declarativeAgents: [{ id, file: 'declarativeAgent.json' }],
     },
@@ -607,7 +607,7 @@ export function buildOpenAiAppsManifest(config) {
   if (!isPlainObject(config)) {
     throw new TypeError('config must be an object');
   }
-  const name = requireNonEmptyString(config.name || config.title, 'name');
+  const name = requireNonEmptyString(config.title || config.name, 'name');
   const registryId = requireNonEmptyString(config.registryId || config.id, 'registryId');
   const mcpEndpoint = assertSafePublicUrl(config.mcpEndpoint || config.mcpUrl, 'mcpEndpoint').toString();
   const privacyPolicyUrl = assertSafePublicUrl(config.privacyPolicyUrl || config.privacyUrl, 'privacyPolicyUrl').toString();
@@ -635,7 +635,7 @@ export function buildDirectoryPackage(config) {
     throw new TypeError('config must be an object');
   }
   const slug = requireNonEmptyString(config.slug || config.id, 'slug');
-  const name = requireNonEmptyString(config.name || config.title, 'name');
+  const name = requireNonEmptyString(config.title || config.name, 'name');
   const mcpUrl = assertSafePublicUrl(config.mcpUrl, 'mcpUrl').toString();
   const serverJson = buildServerJson(config.serverJson || config);
   const tools = validateToolAnnotations(config.tools);
@@ -689,7 +689,11 @@ export function buildDirectoryPackage(config) {
   });
 
   const m365Manifest = config.m365
-    ? buildM365Bundle({ ...config.m365, tools })
+    ? buildM365Bundle({
+        ...config.m365,
+        ...(termsOfServiceUrl ? { termsOfUseUrl: termsOfServiceUrl } : {}),
+        tools,
+      })
     : undefined;
 
   return {
