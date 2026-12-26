@@ -15,5 +15,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["index.d.ts", "registry/index.d.ts", "test/**/*.ts"]
+  "include": ["index.d.ts", "registry/index.d.ts", "connect/index.d.ts", "test/**/*.ts"]
 }

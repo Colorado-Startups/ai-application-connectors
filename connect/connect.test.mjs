@@ -1,0 +1,470 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { AI_CLIENTS } from '../registry/index.mjs';
+import { removeClientConfig, writeClientConfig } from './index.mjs';
+
+test('writeClientConfig and removeClientConfig enforce 0600, backups, and format preservation across JSON/TOML/YAML', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-'));
+  try {
+    // 1. JSON (preserves existing servers, creates backup, enforces 0600, cleanly removes only slug)
+    const jsonPath = path.join(dir, 'claude_desktop_config.json');
+    fs.writeFileSync(jsonPath, JSON.stringify({ theme: 'dark', mcpServers: { existing: { url: 'https://keep.example.com/mcp' } } }, null, 2));
+    const jsonWrite = writeClientConfig({
+      filePath: jsonPath,
+      clientId: 'claude',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    assert.equal(jsonWrite.changed, true);
+    assert.ok(jsonWrite.backupPath && fs.existsSync(jsonWrite.backupPath));
+    assert.equal(fs.statSync(jsonPath).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(jsonWrite.backupPath).mode & 0o777, 0o600);
+    const parsedJson = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    assert.equal(parsedJson.theme, 'dark');
+    assert.equal(parsedJson.mcpServers.existing.url, 'https://keep.example.com/mcp');
+    assert.equal(parsedJson.mcpServers['demo-mcp'].url, 'https://demo.example.org/mcp');
+
+    const jsonRm = removeClientConfig({ filePath: jsonPath, slug: 'demo-mcp', format: 'json', remoteConfigKind: 'mcpServers' });
+    assert.equal(jsonRm.changed, true);
+    const afterRmJson = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    assert.equal(Object.hasOwn(afterRmJson.mcpServers, 'demo-mcp'), false);
+    assert.equal(afterRmJson.mcpServers.existing.url, 'https://keep.example.com/mcp');
+
+    // 2. TOML (preserves unrelated tables & settings)
+    const tomlPath = path.join(dir, 'config.toml');
+    fs.writeFileSync(tomlPath, 'model = "gpt-5"\n\n[mcp_servers.other]\nurl = "https://other.example.com/mcp"\n');
+    writeClientConfig({
+      filePath: tomlPath,
+      clientId: 'openai',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const tomlText = fs.readFileSync(tomlPath, 'utf8');
+    assert.ok(tomlText.includes('[mcp_servers.other]'));
+    assert.ok(tomlText.includes('[mcp_servers.demo-mcp]'));
+    assert.equal(fs.statSync(tomlPath).mode & 0o777, 0o600);
+    removeClientConfig({ filePath: tomlPath, slug: 'demo-mcp', format: 'toml' });
+    const afterRmToml = fs.readFileSync(tomlPath, 'utf8');
+    assert.ok(afterRmToml.includes('[mcp_servers.other]'));
+    assert.equal(afterRmToml.includes('[mcp_servers.demo-mcp]'), false);
+
+    // 3. YAML (Goose extensions upsert & clean uninstall)
+    const yamlPath = path.join(dir, 'config.yaml');
+    fs.writeFileSync(yamlPath, 'extensions:\n  keep_me:\n    enabled: true\n');
+    writeClientConfig({
+      filePath: yamlPath,
+      clientId: 'goose',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const yamlText = fs.readFileSync(yamlPath, 'utf8');
+    assert.ok(yamlText.includes('keep_me:'));
+    assert.ok(yamlText.includes('# ai-application-connectors:begin demo-mcp'));
+    assert.ok(yamlText.includes('uri: "https://demo.example.org/mcp"'));
+    removeClientConfig({ filePath: yamlPath, slug: 'demo-mcp', format: 'yaml' });
+    const afterRmYaml = fs.readFileSync(yamlPath, 'utf8');
+    assert.ok(afterRmYaml.includes('keep_me:'));
+    assert.equal(afterRmYaml.includes('demo-mcp:'), false);
+
+    // 3b. Hermes YAML (`mcp_servers:` section upsert & clean uninstall) + 4-space YAML indentation safety
+    const hermesPath = path.join(dir, 'hermes.yaml');
+    fs.writeFileSync(hermesPath, 'mcp_servers:\n  keep_hermes:\n    url: "https://keep.example.com/mcp"\n    auth: oauth\n');
+    writeClientConfig({
+      filePath: hermesPath,
+      clientId: 'hermes',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const hermesText = fs.readFileSync(hermesPath, 'utf8');
+    assert.ok(hermesText.includes('keep_hermes:'));
+    assert.ok(hermesText.includes('url: "https://demo.example.org/mcp"'));
+    assert.ok(hermesText.includes('auth: oauth'));
+    removeClientConfig({ filePath: hermesPath, slug: 'demo-mcp', clientId: 'hermes' });
+    const afterRmHermes = fs.readFileSync(hermesPath, 'utf8');
+    assert.ok(afterRmHermes.includes('keep_hermes:'));
+    assert.equal(afterRmHermes.includes('demo-mcp:'), false);
+
+    // 3c. 4-space YAML sections preserve sibling indentation and cleanly remove unmarked 4-space entries.
+    const fourSpaceYamlPath = path.join(dir, 'four-space.yaml');
+    fs.writeFileSync(
+      fourSpaceYamlPath,
+      'mcp_servers:\n    keep_four:\n        url: "https://keep4.example.com/mcp"\n    old-srv:\n        url: "https://old.example.com/mcp"\n        auth: oauth\n',
+    );
+    writeClientConfig({
+      filePath: fourSpaceYamlPath,
+      clientId: 'hermes',
+      slug: 'new-srv',
+      name: 'New Srv',
+      mcpUrl: 'https://new.example.org/mcp',
+    });
+    const fourAfterWrite = fs.readFileSync(fourSpaceYamlPath, 'utf8');
+    assert.ok(fourAfterWrite.includes('    keep_four:\n        url: "https://keep4.example.com/mcp"'));
+    assert.ok(fourAfterWrite.includes('    new-srv:\n      url: "https://new.example.org/mcp"\n      auth: oauth'));
+    removeClientConfig({ filePath: fourSpaceYamlPath, slug: 'old-srv', clientId: 'hermes' });
+    const fourAfterRm = fs.readFileSync(fourSpaceYamlPath, 'utf8');
+    assert.equal(fourAfterRm.includes('old-srv:'), false);
+    assert.ok(fourAfterRm.includes('    keep_four:'));
+    assert.ok(fourAfterRm.includes('    new-srv:'));
+
+    // 3d. Legacy `# character-kit:begin/end` YAML markers are recognized and cleanly removed.
+    const legacyMarkerPath = path.join(dir, 'legacy-marker.yaml');
+    fs.writeFileSync(
+      legacyMarkerPath,
+      'extensions:\n  # character-kit:begin old-ck\n  old-ck:\n    name: "Old CK"\n    type: streamable_http\n    uri: "https://old.example.org/mcp"\n    enabled: true\n  # character-kit:end old-ck\n  keep_me:\n    enabled: true\n',
+    );
+    const legacyRm = removeClientConfig({ filePath: legacyMarkerPath, slug: 'old-ck', clientId: 'goose' });
+    assert.equal(legacyRm.changed, true);
+    const legacyAfter = fs.readFileSync(legacyMarkerPath, 'utf8');
+    assert.equal(legacyAfter.includes('old-ck'), false);
+    assert.equal(legacyAfter.includes('character-kit'), false);
+    assert.ok(legacyAfter.includes('keep_me:'));
+
+    // 3e. OpenClaw nested `mcp.servers` and AnythingLLM `type: streamable` JSON writers.
+    const openclawPath = path.join(dir, 'openclaw.json');
+    fs.writeFileSync(openclawPath, JSON.stringify({ theme: 'light', mcp: { servers: { keep: { url: 'https://keep.example.com/mcp', transport: 'streamable-http' } } } }, null, 2));
+    writeClientConfig({
+      filePath: openclawPath,
+      clientId: 'openclaw',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const parsedOpenclaw = JSON.parse(fs.readFileSync(openclawPath, 'utf8'));
+    assert.deepEqual(parsedOpenclaw.mcp.servers['demo-mcp'], {
+      url: 'https://demo.example.org/mcp',
+      transport: 'streamable-http',
+      auth: 'oauth',
+    });
+    assert.equal(parsedOpenclaw.mcp.servers.keep.url, 'https://keep.example.com/mcp');
+    const freshOpenclawPath = path.join(dir, 'openclaw-fresh.json');
+    fs.writeFileSync(freshOpenclawPath, JSON.stringify({ theme: 'dark' }, null, 2));
+    writeClientConfig({
+      filePath: freshOpenclawPath,
+      clientId: 'openclaw',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const parsedFreshOpenclaw = JSON.parse(fs.readFileSync(freshOpenclawPath, 'utf8'));
+    assert.equal(parsedFreshOpenclaw.theme, 'dark');
+    assert.equal(parsedFreshOpenclaw.mcp.servers['demo-mcp'].transport, 'streamable-http');
+    removeClientConfig({ filePath: openclawPath, slug: 'demo-mcp', clientId: 'openclaw' });
+    const openclawAfterRm = JSON.parse(fs.readFileSync(openclawPath, 'utf8'));
+    assert.equal(Object.hasOwn(openclawAfterRm.mcp.servers, 'demo-mcp'), false);
+    assert.equal(openclawAfterRm.mcp.servers.keep.url, 'https://keep.example.com/mcp');
+
+    const anythingPath = path.join(dir, 'anythingllm_mcp_servers.json');
+    writeClientConfig({
+      filePath: anythingPath,
+      clientId: 'anythingllm',
+      slug: 'sample',
+      name: 'Sample',
+      mcpUrl: 'https://sample.example.org/mcp',
+    });
+    assert.deepEqual(JSON.parse(fs.readFileSync(anythingPath, 'utf8')), {
+      mcpServers: { sample: { type: 'streamable', url: 'https://sample.example.org/mcp' } },
+    });
+
+    // 4. Client aliases & case sensitivity use canonical remoteConfigKind; VS Code JSONC comments & trailing commas survive edits & reconnects.
+    const vscodePath = path.join(dir, 'vscode.json');
+    fs.writeFileSync(
+      vscodePath,
+      '// Project MCP servers\n{\n  /* kept comment */\n  "servers": {\n    // Staging server note\n    "keep": { "type": "http", "url": "https://keep.example.com/mcp", },\n  },\n}\n',
+    );
+    const vscodeWrite = writeClientConfig({
+      filePath: vscodePath,
+      clientId: 'copilot-vscode',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    assert.equal(vscodeWrite.remoteConfigKind, 'vscodeServers');
+    const afterVscodeWrite = fs.readFileSync(vscodePath, 'utf8');
+    assert.ok(afterVscodeWrite.includes('// Project MCP servers'));
+    assert.ok(afterVscodeWrite.includes('/* kept comment */'));
+    assert.ok(afterVscodeWrite.includes('// Staging server note'));
+
+    // 5. Byte-identical reconnect leaves comments intact and tightens permissions (0644 -> 0600).
+    fs.chmodSync(vscodePath, 0o644);
+    const noopWrite = writeClientConfig({
+      filePath: vscodePath,
+      clientId: 'GitHub-Copilot',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    assert.equal(noopWrite.changed, false);
+    assert.equal(fs.readFileSync(vscodePath, 'utf8'), afterVscodeWrite);
+    assert.equal(fs.statSync(vscodePath).mode & 0o777, 0o600);
+    removeClientConfig({ filePath: vscodePath, slug: 'demo-mcp', clientId: 'copilot-vscode' });
+    const afterVscodeRm = fs.readFileSync(vscodePath, 'utf8');
+    assert.ok(afterVscodeRm.includes('// Project MCP servers'));
+    assert.ok(afterVscodeRm.includes('// Staging server note'));
+    assert.equal(afterVscodeRm.includes('demo-mcp'), false);
+
+    // 6. Quoted TOML section headers & multiline array values do not leave duplicate tables.
+    const quotedTomlPath = path.join(dir, 'quoted.toml');
+    fs.writeFileSync(quotedTomlPath, '[other]\nargs = [\n  "[mcp_servers.other]"\n]\n\n[ mcp_servers . "demo-mcp" ] # old\nurl = "https://previous.example/deprecated-mcp"\n');
+    writeClientConfig({
+      filePath: quotedTomlPath,
+      clientId: 'OpenAI',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const updatedQuotedToml = fs.readFileSync(quotedTomlPath, 'utf8');
+    assert.equal(updatedQuotedToml.includes('/deprecated-mcp'), false);
+    assert.equal(updatedQuotedToml.includes('[ mcp_servers . "demo-mcp" ]'), false);
+    assert.ok(updatedQuotedToml.includes('[mcp_servers.other]'));
+    assert.equal(updatedQuotedToml.match(/\[mcp_servers\.demo-mcp\]/g)?.length, 1);
+
+    // 7. YAML with `extensions: {} # comment`, nested `    extensions:`, and blank line inside unmarked extension keeps valid YAML.
+    const complexYamlPath = path.join(dir, 'complex.yaml');
+    fs.writeFileSync(
+      complexYamlPath,
+      'profile:\n  nested:\n    extensions: true\nextensions: {} # local\n  demo-mcp:\n    name: "Old"\n\n    enabled: false\n  # keep sibling note\n  keep_other:\n    enabled: true\n',
+    );
+    writeClientConfig({
+      filePath: complexYamlPath,
+      clientId: 'Goose',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const complexYaml = fs.readFileSync(complexYamlPath, 'utf8');
+    assert.equal(complexYaml.match(/^extensions:/gm)?.length, 1);
+    assert.ok(complexYaml.includes('extensions: # local'));
+    assert.ok(complexYaml.includes('    extensions: true'));
+    assert.equal(complexYaml.includes('enabled: false'), false);
+    assert.ok(complexYaml.includes('  # keep sibling note'));
+    assert.ok(complexYaml.includes('  keep_other:'));
+
+    // 8. Column-0 YAML comment after unmarked extension + blank line survives removal/replacement.
+    const colZeroYamlPath = path.join(dir, 'colzero.yaml');
+    fs.writeFileSync(colZeroYamlPath, 'extensions:\n  demo-mcp:\n    enabled: true\n\n# Office provider note\nprovider: office\n');
+    removeClientConfig({ filePath: colZeroYamlPath, slug: 'demo-mcp', clientId: 'goose' });
+    const colZeroAfter = fs.readFileSync(colZeroYamlPath, 'utf8');
+    assert.ok(colZeroAfter.includes('# Office provider note'));
+    assert.ok(colZeroAfter.includes('provider: office'));
+    assert.equal(colZeroAfter.includes('demo-mcp:'), false);
+
+    // 9. Single-line JSONC closing brace after `//`, trailing comma + comment, and empty object inner comments all survive edits.
+    const compactJsoncPath = path.join(dir, 'compact.json');
+    fs.writeFileSync(compactJsoncPath, '{"servers":{\n// Project servers\n"demo-mcp": {"type":"http","url":"https://demo.example.org/mcp"}}}\n');
+    removeClientConfig({ filePath: compactJsoncPath, slug: 'demo-mcp', clientId: 'copilot-vscode' });
+    const compactAfterRm = fs.readFileSync(compactJsoncPath, 'utf8');
+    assert.ok(compactAfterRm.includes('// Project servers'));
+    writeClientConfig({
+      filePath: compactJsoncPath,
+      clientId: 'copilot-vscode',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const compactAfterAdd = fs.readFileSync(compactJsoncPath, 'utf8');
+    assert.ok(compactAfterAdd.includes('// Project servers'));
+
+    const trailingInlineCommentPath = path.join(dir, 'inline-comment.json');
+    fs.writeFileSync(
+      trailingInlineCommentPath,
+      '{\n  "servers": {\n    "keep": {"type": "http", "url": "https://keep.example.com/mcp"}, // keep note\n    "demo-mcp": {"type": "http", "url": "https://demo.example.org/mcp"}\n  }\n}\n',
+    );
+    removeClientConfig({ filePath: trailingInlineCommentPath, slug: 'demo-mcp', clientId: 'copilot-vscode' });
+    const inlineCommentAfter = fs.readFileSync(trailingInlineCommentPath, 'utf8');
+    assert.ok(inlineCommentAfter.includes('// keep note'));
+    const parsedInlineAfter = JSON.parse(inlineCommentAfter.replace('// keep note', ''));
+    assert.equal(parsedInlineAfter.servers.keep.url, 'https://keep.example.com/mcp');
+    assert.equal(Object.hasOwn(parsedInlineAfter.servers, 'demo-mcp'), false);
+
+    // 10. Marker pair inside an unmarked YAML extension does not strand child fields after end marker.
+    const splitMarkerYamlPath = path.join(dir, 'split-marker.yaml');
+    fs.writeFileSync(
+      splitMarkerYamlPath,
+      'extensions:\n  demo-mcp:\n    enabled: true\n  # ai-application-connectors:begin demo-mcp\n  # ai-application-connectors:end demo-mcp\n    uri: "https://previous.example/split-mcp"\n  keep:\n    enabled: true\n',
+    );
+    removeClientConfig({ filePath: splitMarkerYamlPath, slug: 'demo-mcp', clientId: 'goose' });
+    const splitAfterRm = fs.readFileSync(splitMarkerYamlPath, 'utf8');
+    assert.equal(splitAfterRm.includes('/split-mcp'), false);
+    assert.equal(splitAfterRm.includes('demo-mcp:'), false);
+    assert.ok(splitAfterRm.includes('  keep:\n    enabled: true'));
+
+    const flowYamlPath = path.join(dir, 'flow.yaml');
+    fs.writeFileSync(flowYamlPath, 'extensions: { existing: { enabled: true } }\n');
+    assert.throws(() => writeClientConfig({
+      filePath: flowYamlPath,
+      clientId: 'goose',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    }), /Unsupported inline YAML value/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('writeClientConfig works without clientId across custom json/toml/yaml formats', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-custom-'));
+  try {
+    for (const [format, ext] of [['json', 'json'], ['toml', 'toml'], ['yaml', 'yaml']]) {
+      const target = path.join(dir, `custom.${ext}`);
+      const written = writeClientConfig({
+        filePath: target,
+        format,
+        slug: 'custom-srv',
+        name: 'Custom Server',
+        mcpUrl: 'https://custom.example.org/mcp',
+      });
+      assert.equal(written.changed, true);
+      assert.equal(written.format, format);
+      assert.equal(fs.statSync(target).mode & 0o777, 0o600);
+      const removed = removeClientConfig({ filePath: target, format, slug: 'custom-srv' });
+      assert.equal(removed.changed, true);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('all 20 AI clients complete round-trip or reject portal-only clients', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-all20-'));
+  try {
+    assert.equal(AI_CLIENTS.length, 20);
+    let portalCount = 0;
+    let fileCount = 0;
+
+    for (const client of AI_CLIENTS) {
+      const target = path.join(dir, `${client.id}.${client.configFormat}`);
+      if (client.configFormat === 'portal') {
+        portalCount += 1;
+        assert.throws(() => writeClientConfig({
+          filePath: target,
+          clientId: client.id,
+          slug: 'demo-srv',
+          name: 'Demo Server',
+          mcpUrl: 'https://demo.example.org/mcp',
+        }), TypeError);
+        assert.throws(() => removeClientConfig({
+          filePath: target,
+          clientId: client.id,
+          slug: 'demo-srv',
+        }), TypeError);
+        continue;
+      }
+
+      fileCount += 1;
+      const first = writeClientConfig({
+        filePath: target,
+        clientId: client.id,
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        mcpUrl: 'https://demo.example.org/mcp',
+      });
+      assert.equal(first.changed, true);
+      assert.equal(first.mode, 0o600);
+      assert.equal(fs.statSync(target).mode & 0o777, 0o600);
+
+      // Idempotent reconnect
+      const noop = writeClientConfig({
+        filePath: target,
+        clientId: client.id,
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        mcpUrl: 'https://demo.example.org/mcp',
+      });
+      assert.equal(noop.changed, false);
+
+      // Update with backup
+      const updated = writeClientConfig({
+        filePath: target,
+        clientId: client.id,
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        mcpUrl: 'https://updated.example.org/mcp',
+      });
+      assert.equal(updated.changed, true);
+      assert.ok(updated.backupPath && fs.existsSync(updated.backupPath));
+      assert.equal(fs.statSync(updated.backupPath).mode & 0o777, 0o600);
+      assert.ok(fs.readFileSync(target, 'utf8').includes('https://updated.example.org/mcp'));
+
+      // Clean remove
+      const removed = removeClientConfig({
+        filePath: target,
+        clientId: client.id,
+        slug: 'demo-srv',
+      });
+      assert.equal(removed.changed, true);
+      assert.equal(fs.readFileSync(target, 'utf8').includes('https://updated.example.org/mcp'), false);
+    }
+
+    assert.equal(portalCount, 3);
+    assert.equal(fileCount, 17);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('writeClientConfig refuses symlinks, portal clients, and unsafe URLs', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-sec-'));
+  try {
+    const realFile = path.join(dir, 'real.json');
+    const linkFile = path.join(dir, 'link.json');
+    fs.writeFileSync(realFile, '{}');
+    fs.symlinkSync(realFile, linkFile);
+
+    assert.throws(() => writeClientConfig({
+      filePath: linkFile,
+      clientId: 'claude',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    }), /symbolic link/);
+
+    const realSubdir = path.join(dir, 'real-dir');
+    const linkSubdir = path.join(dir, 'link-dir');
+    fs.mkdirSync(realSubdir);
+    fs.symlinkSync(realSubdir, linkSubdir);
+    assert.throws(() => writeClientConfig({
+      filePath: path.join(linkSubdir, 'mcp.json'),
+      clientId: 'claude',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    }), /symbolic link/);
+
+    assert.throws(() => writeClientConfig({
+      filePath: path.join(linkSubdir, 'newsub', 'deep', 'mcp.json'),
+      clientId: 'claude',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    }), /symbolic link/);
+    assert.equal(fs.existsSync(path.join(realSubdir, 'newsub')), false);
+
+    assert.throws(() => writeClientConfig({
+      filePath: path.join(dir, 'portal.json'),
+      clientId: 'm365-copilot',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    }), TypeError);
+
+    assert.throws(() => writeClientConfig({
+      filePath: path.join(dir, 'bad.json'),
+      clientId: 'claude',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://chat.deepseek.com/mcp',
+    }), TypeError);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

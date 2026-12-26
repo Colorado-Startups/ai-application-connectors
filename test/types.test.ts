@@ -21,6 +21,12 @@ import {
   type RenderedClientRecipe,
 } from '@colorado-startups/ai-application-connectors';
 
+import {
+  removeClientConfig,
+  writeClientConfig,
+  type WritableConfigFormat,
+} from '@colorado-startups/ai-application-connectors/connect';
+
 const firstClient: AiClientEntry | undefined = AI_CLIENTS[0];
 const firstProvider: OAuthProviderEntry | undefined = OAUTH_PROVIDERS[0];
 
@@ -45,3 +51,7 @@ void isAllowedAiClient('claude');
 void isBlockedPrcHost('deepseek.com');
 void validateOAuthProvidersRegistry();
 void validateRegistry();
+const connectFormat: WritableConfigFormat = 'json';
+void connectFormat;
+void writeClientConfig;
+void removeClientConfig;

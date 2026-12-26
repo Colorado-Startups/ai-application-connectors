@@ -17,5 +17,5 @@
 
 ## Residual Risks
 
-- `AAC-1` does not write local config files (planned for `AAC-2` with symlink refusal, `0600` mode enforcement, and timestamped `.bak` backups).
+- Store-sandboxed macOS and Windows builds must continue using paste/CLI/save-panel flows rather than invoking `./connect` on other apps' config files.
 - Upstream AI app docs and OAuth endpoints can change after `checkedAt`; consumers should periodically review `checkedAt` dates.
