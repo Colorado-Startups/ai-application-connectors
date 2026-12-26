@@ -518,46 +518,152 @@ function removeJsonConfig(existingRaw, kind, slug) {
   return { changed: true, content: `${JSON.stringify(doc, null, 2)}\n` };
 }
 
-function parseTomlHeaderSegments(headerText) {
+function decodeTomlBasicString(text, startIdx) {
+  let i = startIdx + 1;
+  const len = text.length;
+  let val = '';
+  while (i < len && text[i] !== '"') {
+    const ch = text[i];
+    if (ch === '\\') {
+      i += 1;
+      if (i >= len) return null;
+      const esc = text[i];
+      if (esc === 'b') val += '\b';
+      else if (esc === 't') val += '\t';
+      else if (esc === 'n') val += '\n';
+      else if (esc === 'f') val += '\f';
+      else if (esc === 'r') val += '\r';
+      else if (esc === '"') val += '"';
+      else if (esc === '\\') val += '\\';
+      else if (esc === 'e') val += '\u001b';
+      else if (esc === 'x' || esc === 'u' || esc === 'U') {
+        const digits = esc === 'x' ? 2 : esc === 'u' ? 4 : 8;
+        const hex = text.slice(i + 1, i + 1 + digits);
+        if (hex.length !== digits || !/^[0-9a-fA-F]+$/.test(hex)) return null;
+        const code = Number.parseInt(hex, 16);
+        if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return null;
+        val += String.fromCodePoint(code);
+        i += digits;
+      } else {
+        return null;
+      }
+    } else {
+      val += ch;
+    }
+    i += 1;
+  }
+  if (text[i] !== '"') return null;
+  return { value: val, nextIndex: i + 1 };
+}
+
+function parseTomlKeySegments(text, stopAtEquals = false) {
   const segments = [];
   let i = 0;
-  const len = headerText.length;
+  const len = text.length;
   while (i < len) {
-    while (i < len && (headerText[i] === ' ' || headerText[i] === '\t')) i += 1;
-    if (i >= len) break;
-    const ch = headerText[i];
-    if (ch === '"' || ch === "'") {
-      const quote = ch;
+    while (i < len && (text[i] === ' ' || text[i] === '\t')) i += 1;
+    if (i >= len) return null;
+    const ch = text[i];
+    if (ch === '"') {
+      const decoded = decodeTomlBasicString(text, i);
+      if (!decoded) return null;
+      segments.push(decoded.value);
+      i = decoded.nextIndex;
+    } else if (ch === "'") {
       i += 1;
       let val = '';
-      while (i < len && headerText[i] !== quote) {
-        if (quote === '"' && headerText[i] === '\\' && i + 1 < len) {
-          i += 1;
-          val += headerText[i];
-        } else {
-          val += headerText[i];
-        }
+      while (i < len && text[i] !== "'") {
+        val += text[i];
         i += 1;
       }
-      if (headerText[i] !== quote) return null;
+      if (text[i] !== "'") return null;
       i += 1;
       segments.push(val);
     } else {
       let val = '';
-      while (i < len && headerText[i] !== '.' && headerText[i] !== ' ' && headerText[i] !== '\t') {
-        val += headerText[i];
+      while (i < len && /[A-Za-z0-9_-]/.test(text[i])) {
+        val += text[i];
         i += 1;
       }
       if (!val) return null;
       segments.push(val);
     }
-    while (i < len && (headerText[i] === ' ' || headerText[i] === '\t')) i += 1;
-    if (i < len) {
-      if (headerText[i] !== '.') return null;
+    while (i < len && (text[i] === ' ' || text[i] === '\t')) i += 1;
+    if (i < len && text[i] === '.') {
+      i += 1;
+      continue;
+    }
+    break;
+  }
+  if (segments.length === 0) return null;
+  if (stopAtEquals) {
+    return text[i] === '=' ? { segments, equalsIdx: i } : null;
+  }
+  return i === len ? segments : null;
+}
+
+function parseTomlHeaderSegments(headerText) {
+  return parseTomlKeySegments(headerText, false);
+}
+
+function inlineTableHasKey(rhs, slug) {
+  const trimmed = rhs.trimStart();
+  if (!trimmed.startsWith('{')) return true;
+  let i = 1;
+  const len = trimmed.length;
+  while (i < len) {
+    while (i < len && (trimmed[i] === ' ' || trimmed[i] === '\t')) i += 1;
+    if (i >= len) return true;
+    if (trimmed[i] === '}') {
+      const after = trimmed.slice(i + 1).trim();
+      return Boolean(after && !after.startsWith('#'));
+    }
+    const parsed = parseTomlKeySegments(trimmed.slice(i), true);
+    if (!parsed) return true;
+    if (parsed.segments[0] === slug) return true;
+    i += parsed.equalsIdx + 1;
+    let braceDepth = 0;
+    let bracketDepth = 0;
+    let inSingle = false;
+    let inDouble = false;
+    let escaped = false;
+    let endedEntry = false;
+    while (i < len) {
+      const ch = trimmed[i];
+      if (inDouble) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inDouble = false;
+      } else if (inSingle) {
+        if (ch === "'") inSingle = false;
+      } else if (trimmed.slice(i, i + 3) === '"""' || trimmed.slice(i, i + 3) === "'''") {
+        return true;
+      } else if (ch === '"') {
+        inDouble = true;
+      } else if (ch === "'") {
+        inSingle = true;
+      } else if (ch === '{') {
+        braceDepth += 1;
+      } else if (ch === '}') {
+        if (braceDepth === 0 && bracketDepth === 0) {
+          const after = trimmed.slice(i + 1).trim();
+          return Boolean(after && !after.startsWith('#'));
+        }
+        if (braceDepth > 0) braceDepth -= 1;
+      } else if (ch === '[') {
+        bracketDepth += 1;
+      } else if (ch === ']') {
+        if (bracketDepth > 0) bracketDepth -= 1;
+      } else if (ch === ',' && braceDepth === 0 && bracketDepth === 0) {
+        i += 1;
+        endedEntry = true;
+        break;
+      }
       i += 1;
     }
+    if (!endedEntry) return true;
   }
-  return segments.length > 0 ? segments : null;
+  return true;
 }
 
 function parseTomlHeader(line) {
@@ -607,25 +713,46 @@ function parseTomlHeader(line) {
 
 function removeTomlSectionLines(lines, slug) {
   const out = [];
-  let skipping = false;
+  let currentTable = [];
+  let skippingSection = false;
+  let skippingAssignment = false;
   let removed = false;
+  let hasInlineMcpServers = false;
+  let inlineMcpServersHasSlug = false;
   let bracketDepth = 0;
+  let braceDepth = 0;
   let multilineQuote = null;
 
   for (const line of lines) {
-    const canBeHeader = bracketDepth === 0 && multilineQuote === null;
-    const header = canBeHeader ? parseTomlHeader(line) : null;
+    const atStatementStart = bracketDepth === 0 && braceDepth === 0 && multilineQuote === null;
+    const header = atStatementStart ? parseTomlHeader(line) : null;
     if (header !== null) {
+      skippingAssignment = false;
+      currentTable = header.isArrayTable ? null : header.segments;
       const segs = header.segments;
       if (!header.isArrayTable && segs.length >= 2 && segs[0] === 'mcp_servers' && segs[1] === slug) {
-        skipping = true;
+        skippingSection = true;
         removed = true;
         continue;
       }
-      skipping = false;
+      skippingSection = false;
+    } else if (atStatementStart && !skippingSection && currentTable !== null) {
+      const assignment = parseTomlKeySegments(line, true);
+      if (assignment !== null) {
+        const fullKey = [...currentTable, ...assignment.segments];
+        if (fullKey.length >= 2 && fullKey[0] === 'mcp_servers' && fullKey[1] === slug) {
+          skippingAssignment = true;
+          removed = true;
+        } else if (fullKey.length === 1 && fullKey[0] === 'mcp_servers') {
+          hasInlineMcpServers = true;
+          if (inlineTableHasKey(line.slice(assignment.equalsIdx + 1), slug)) {
+            inlineMcpServersHasSlug = true;
+          }
+        }
+      }
     }
 
-    // Update multiline string / array depth cleanly so array items starting with '[' are never mistaken for headers.
+    // Update multiline string / array / inline-table depth cleanly so nested values are never mistaken for statements.
     let inSingle = false;
     let inDouble = false;
     let escaped = false;
@@ -671,23 +798,33 @@ function removeTomlSectionLines(lines, slug) {
         bracketDepth += 1;
       } else if (ch === ']' && bracketDepth > 0) {
         bracketDepth -= 1;
+      } else if (ch === '{') {
+        braceDepth += 1;
+      } else if (ch === '}' && braceDepth > 0) {
+        braceDepth -= 1;
       }
     }
 
-    if (!skipping) {
+    if (!skippingSection && !skippingAssignment) {
       out.push(line);
+    }
+    if (skippingAssignment && bracketDepth === 0 && braceDepth === 0 && multilineQuote === null) {
+      skippingAssignment = false;
     }
   }
   while (out.length > 0 && out[out.length - 1] === '' && out[out.length - 2] === '') {
     out.pop();
   }
-  return { lines: out, removed };
+  return { lines: out, removed, hasInlineMcpServers, inlineMcpServersHasSlug };
 }
 
 function upsertTomlConfig(existingRaw, slug, url) {
   const sectionName = `mcp_servers.${slug}`;
   const baseLines = existingRaw ? existingRaw.replaceAll('\r\n', '\n').split('\n') : [];
-  const { lines: stripped } = removeTomlSectionLines(baseLines, slug);
+  const { lines: stripped, hasInlineMcpServers } = removeTomlSectionLines(baseLines, slug);
+  if (hasInlineMcpServers) {
+    throw new Error('Unsupported inline TOML value for mcp_servers');
+  }
   const nonEmptyTail = stripped.length > 0 && stripped[stripped.length - 1] !== '';
   const block = [
     `[${sectionName}]`,
@@ -704,7 +841,10 @@ function removeTomlConfig(existingRaw, slug) {
     return { changed: false, content: null };
   }
   const baseLines = existingRaw.replaceAll('\r\n', '\n').split('\n');
-  const { lines, removed } = removeTomlSectionLines(baseLines, slug);
+  const { lines, removed, inlineMcpServersHasSlug } = removeTomlSectionLines(baseLines, slug);
+  if (inlineMcpServersHasSlug) {
+    throw new Error('Unsupported inline TOML value for mcp_servers');
+  }
   if (!removed) {
     return { changed: false, content: existingRaw };
   }

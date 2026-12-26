@@ -25,4 +25,4 @@
 
 - Store-sandboxed macOS and Windows builds must continue using paste/CLI/save-panel flows rather than invoking `./connect` on other apps' config files.
 - Upstream AI app docs and OAuth endpoints can change after `checkedAt`; consumers should periodically review `checkedAt` dates.
-- Bounded TOML parser edge cases in `connect/writer.mjs` are tracked in [Issue #5](https://github.com/Colorado-Startups/ai-application-connectors/issues/5); YAML writer edge cases are tracked in [Issue #9](https://github.com/Colorado-Startups/ai-application-connectors/issues/9) and [Issue #13](https://github.com/Colorado-Startups/ai-application-connectors/issues/13).
+- YAML writer edge cases in `connect/writer.mjs` are tracked in [Issue #9](https://github.com/Colorado-Startups/ai-application-connectors/issues/9) and [Issue #13](https://github.com/Colorado-Startups/ai-application-connectors/issues/13).

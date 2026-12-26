@@ -488,3 +488,208 @@ test('writeClientConfig refuses symlinks, portal clients, and unsafe URLs', () =
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('TOML writer handles escaped quoted headers, dotted keys, and inline tables cleanly', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-toml-'));
+  try {
+    // 1. Basic double-quoted unicode escapes decode properly on upsert and remove.
+    const unicodePath = path.join(dir, 'unicode.toml');
+    const unicodeSource = [
+      '[mcp_servers."d\\u0065mo"]',
+      'url = "https://old-u4.example.org/mcp"',
+      '',
+      '[mcp_servers."d\\U00000065mo"]',
+      'url = "https://old-u8.example.org/mcp"',
+      '',
+      '["mcp\\u005fservers"."d\\u0065mo"]',
+      'url = "https://old-both.example.org/mcp"',
+      '',
+      '[mcp_servers.keep]',
+      'url = "https://keep.example.org/mcp"',
+      '',
+    ].join('\n');
+    fs.writeFileSync(unicodePath, unicodeSource);
+    writeClientConfig({
+      filePath: unicodePath,
+      clientId: 'openai',
+      slug: 'demo',
+      name: 'Demo',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const afterUnicodeUpsert = fs.readFileSync(unicodePath, 'utf8');
+    assert.equal(afterUnicodeUpsert.includes('old-u4.example.org'), false);
+    assert.equal(afterUnicodeUpsert.includes('old-u8.example.org'), false);
+    assert.equal(afterUnicodeUpsert.includes('old-both.example.org'), false);
+    assert.equal(afterUnicodeUpsert.match(/\[mcp_servers\.demo\]/g)?.length, 1);
+    assert.ok(afterUnicodeUpsert.includes('[mcp_servers.keep]'));
+
+    fs.writeFileSync(unicodePath, '[mcp_servers."d\\u0065mo"]\nurl = "https://old.example.org/mcp"\n');
+    const unicodeRm = removeClientConfig({ filePath: unicodePath, slug: 'demo', format: 'toml' });
+    assert.equal(unicodeRm.changed, true);
+    assert.equal(fs.readFileSync(unicodePath, 'utf8').includes('old.example.org'), false);
+
+    // 2. Single-quoted literal headers stay untouched; control escapes do not falsely match.
+    const literalPath = path.join(dir, 'literal.toml');
+    fs.writeFileSync(
+      literalPath,
+      "[mcp_servers.'d\\u0065mo']\nurl = \"https://literal.example.org/mcp\"\n\n[mcp_servers.\"demo\\t1\"]\nurl = \"https://tab.example.org/mcp\"\n",
+    );
+    writeClientConfig({
+      filePath: literalPath,
+      clientId: 'openai',
+      slug: 'demo',
+      name: 'Demo',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const afterLiteralUpsert = fs.readFileSync(literalPath, 'utf8');
+    assert.ok(afterLiteralUpsert.includes("[mcp_servers.'d\\u0065mo']"));
+    assert.ok(afterLiteralUpsert.includes('literal.example.org'));
+    assert.ok(afterLiteralUpsert.includes('tab.example.org'));
+    assert.equal(afterLiteralUpsert.match(/\[mcp_servers\.demo\]/g)?.length, 1);
+
+    const literalRmDemot1 = removeClientConfig({ filePath: literalPath, slug: 'demot1', format: 'toml' });
+    assert.equal(literalRmDemot1.changed, false);
+
+    const literalRmDemo = removeClientConfig({ filePath: literalPath, slug: 'demo', format: 'toml' });
+    assert.equal(literalRmDemo.changed, true);
+    const afterLiteralRm = fs.readFileSync(literalPath, 'utf8');
+    assert.ok(afterLiteralRm.includes('literal.example.org'));
+    assert.ok(afterLiteralRm.includes('tab.example.org'));
+    assert.equal(afterLiteralRm.includes('demo.example.org'), false);
+
+    // 3. Dotted keys under [mcp_servers] and at root are cleanly replaced/removed.
+    const dottedPath = path.join(dir, 'dotted.toml');
+    fs.writeFileSync(
+      dottedPath,
+      [
+        'mcp_servers.demo.url = "https://root-old.example.org/mcp"',
+        'mcp_servers.other.url = "https://root-other.example.org/mcp"',
+        '',
+        '[mcp_servers]',
+        'demo.url = "https://old.example.org/mcp"',
+        'demo.timeout = 30',
+        '"d\\u0065mo".enabled = true',
+        'other.url = "https://other.example.org/mcp"',
+        '',
+      ].join('\n'),
+    );
+    writeClientConfig({
+      filePath: dottedPath,
+      clientId: 'openai',
+      slug: 'demo',
+      name: 'Demo',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const afterDottedUpsert = fs.readFileSync(dottedPath, 'utf8');
+    assert.equal(afterDottedUpsert.includes('root-old.example.org'), false);
+    assert.equal(afterDottedUpsert.includes('old.example.org'), false);
+    assert.equal(afterDottedUpsert.includes('demo.timeout'), false);
+    assert.equal(afterDottedUpsert.includes('"d\\u0065mo".enabled'), false);
+    assert.ok(afterDottedUpsert.includes('mcp_servers.other.url = "https://root-other.example.org/mcp"'));
+    assert.ok(afterDottedUpsert.includes('other.url = "https://other.example.org/mcp"'));
+    assert.equal(afterDottedUpsert.match(/\[mcp_servers\.demo\]/g)?.length, 1);
+
+    const dottedRm = removeClientConfig({ filePath: dottedPath, slug: 'demo', format: 'toml' });
+    assert.equal(dottedRm.changed, true);
+    const afterDottedRm = fs.readFileSync(dottedPath, 'utf8');
+    assert.equal(afterDottedRm.includes('demo'), false);
+    assert.ok(afterDottedRm.includes('root-other.example.org'));
+    assert.ok(afterDottedRm.includes('other.example.org'));
+
+    // 4. Inline table entry and multiline array dotted key under [mcp_servers] are cleanly replaced/removed.
+    const inlineEntryPath = path.join(dir, 'inline-entry.toml');
+    fs.writeFileSync(
+      inlineEntryPath,
+      [
+        '[mcp_servers]',
+        'demo = { url = "https://old.example.org/mcp" }',
+        'demo.args = [',
+        '  "-y",',
+        '  "pkg"',
+        ']',
+        'keep = { url = "https://keep.example.org/mcp" }',
+        '',
+      ].join('\n'),
+    );
+    writeClientConfig({
+      filePath: inlineEntryPath,
+      clientId: 'openai',
+      slug: 'demo',
+      name: 'Demo',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const afterInlineUpsert = fs.readFileSync(inlineEntryPath, 'utf8');
+    assert.equal(afterInlineUpsert.includes('old.example.org'), false);
+    assert.equal(afterInlineUpsert.includes('"pkg"'), false);
+    assert.ok(afterInlineUpsert.includes('keep = { url = "https://keep.example.org/mcp" }'));
+    assert.equal(afterInlineUpsert.match(/\[mcp_servers\.demo\]/g)?.length, 1);
+
+    // 5. Root inline table mcp_servers with target slug rejects both upsert and remove without modifying disk.
+    const rootInlineWithSlugPath = path.join(dir, 'root-inline-demo.toml');
+    const rootInlineWithSlugRaw = 'mcp_servers = { demo = { url = "https://old.example.org/mcp" }, other = { url = "https://other.example.org/mcp" } }\n';
+    fs.writeFileSync(rootInlineWithSlugPath, rootInlineWithSlugRaw);
+    assert.throws(
+      () => writeClientConfig({
+        filePath: rootInlineWithSlugPath,
+        clientId: 'openai',
+        slug: 'demo',
+        name: 'Demo',
+        mcpUrl: 'https://demo.example.org/mcp',
+      }),
+      /Unsupported inline TOML value for mcp_servers/,
+    );
+    assert.equal(fs.readFileSync(rootInlineWithSlugPath, 'utf8'), rootInlineWithSlugRaw);
+    assert.throws(
+      () => removeClientConfig({ filePath: rootInlineWithSlugPath, slug: 'demo', format: 'toml' }),
+      /Unsupported inline TOML value for mcp_servers/,
+    );
+    assert.equal(fs.readFileSync(rootInlineWithSlugPath, 'utf8'), rootInlineWithSlugRaw);
+
+    // 6. Root inline table mcp_servers without target slug rejects upsert, no-ops remove without modifying disk.
+    const rootInlineOtherPath = path.join(dir, 'root-inline-other.toml');
+    const rootInlineOtherRaw = 'mcp_servers = { other = { url = "https://other.example.org/mcp" } }\n';
+    fs.writeFileSync(rootInlineOtherPath, rootInlineOtherRaw);
+    assert.throws(
+      () => writeClientConfig({
+        filePath: rootInlineOtherPath,
+        clientId: 'openai',
+        slug: 'demo',
+        name: 'Demo',
+        mcpUrl: 'https://demo.example.org/mcp',
+      }),
+      /Unsupported inline TOML value for mcp_servers/,
+    );
+    assert.equal(fs.readFileSync(rootInlineOtherPath, 'utf8'), rootInlineOtherRaw);
+    const rootInlineRm = removeClientConfig({ filePath: rootInlineOtherPath, slug: 'demo', format: 'toml' });
+    assert.equal(rootInlineRm.changed, false);
+    assert.equal(fs.readFileSync(rootInlineOtherPath, 'utf8'), rootInlineOtherRaw);
+
+    // 7. Triple-quoted strings inside root inline table mcp_servers and root scalar mcp_servers fail closed without modifying disk.
+    for (const raw of [
+      'mcp_servers = { other = { note = """a" } } # """ }, demo = { url = "https://old.example.org/mcp" } }\n',
+      "mcp_servers = { other = { note = '''a' } } # ''' }, demo = { url = \"https://old.example.org/mcp\" } }\n",
+      'mcp_servers = "not-a-table"\n',
+    ]) {
+      const failClosedPath = path.join(dir, 'root-inline-fail-closed.toml');
+      fs.writeFileSync(failClosedPath, raw);
+      assert.throws(
+        () => writeClientConfig({
+          filePath: failClosedPath,
+          clientId: 'openai',
+          slug: 'demo',
+          name: 'Demo',
+          mcpUrl: 'https://demo.example.org/mcp',
+        }),
+        /Unsupported inline TOML value for mcp_servers/,
+      );
+      assert.equal(fs.readFileSync(failClosedPath, 'utf8'), raw);
+      assert.throws(
+        () => removeClientConfig({ filePath: failClosedPath, slug: 'demo', format: 'toml' }),
+        /Unsupported inline TOML value for mcp_servers/,
+      );
+      assert.equal(fs.readFileSync(failClosedPath, 'utf8'), raw);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
