@@ -636,6 +636,8 @@ function inlineTableHasKey(rhs, slug) {
         else if (ch === '"') inDouble = false;
       } else if (inSingle) {
         if (ch === "'") inSingle = false;
+      } else if (trimmed.slice(i, i + 3) === '"""' || trimmed.slice(i, i + 3) === "'''") {
+        return true;
       } else if (ch === '"') {
         inDouble = true;
       } else if (ch === "'") {

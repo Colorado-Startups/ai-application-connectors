@@ -663,6 +663,32 @@ test('TOML writer handles escaped quoted headers, dotted keys, and inline tables
     const rootInlineRm = removeClientConfig({ filePath: rootInlineOtherPath, slug: 'demo', format: 'toml' });
     assert.equal(rootInlineRm.changed, false);
     assert.equal(fs.readFileSync(rootInlineOtherPath, 'utf8'), rootInlineOtherRaw);
+
+    // 7. Triple-quoted strings inside root inline table mcp_servers and root scalar mcp_servers fail closed without modifying disk.
+    for (const raw of [
+      'mcp_servers = { other = { note = """a" } } # """ }, demo = { url = "https://old.example.org/mcp" } }\n',
+      "mcp_servers = { other = { note = '''a' } } # ''' }, demo = { url = \"https://old.example.org/mcp\" } }\n",
+      'mcp_servers = "not-a-table"\n',
+    ]) {
+      const failClosedPath = path.join(dir, 'root-inline-fail-closed.toml');
+      fs.writeFileSync(failClosedPath, raw);
+      assert.throws(
+        () => writeClientConfig({
+          filePath: failClosedPath,
+          clientId: 'openai',
+          slug: 'demo',
+          name: 'Demo',
+          mcpUrl: 'https://demo.example.org/mcp',
+        }),
+        /Unsupported inline TOML value for mcp_servers/,
+      );
+      assert.equal(fs.readFileSync(failClosedPath, 'utf8'), raw);
+      assert.throws(
+        () => removeClientConfig({ filePath: failClosedPath, slug: 'demo', format: 'toml' }),
+        /Unsupported inline TOML value for mcp_servers/,
+      );
+      assert.equal(fs.readFileSync(failClosedPath, 'utf8'), raw);
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
