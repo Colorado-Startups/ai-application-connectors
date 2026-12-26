@@ -2,7 +2,11 @@
 
 ## Scope
 
-`@colorado-startups/ai-application-connectors` (`AAC-1`) publishes static, deeply frozen registries and pure recipe-rendering functions with zero runtime dependencies and zero network/filesystem access.
+`@colorado-startups/ai-application-connectors` ships three surfaces with zero runtime dependencies:
+
+- **Portable registry (`.` and `./registry`, `AAC-1`):** Static, deeply frozen registries and pure recipe-rendering functions with zero `node:*` imports and zero filesystem or network access.
+- **Local config writer (`./connect`, `AAC-2`):** Node-only atomic `0600` JSONC, TOML, and YAML config writer for local MCP setup on non-sandboxed desktop and CLI hosts.
+- **ZIP & directory packagers (`./pack`, `AAC-3`):** Node-only deterministic ZIP builder, multi-directory manifest builders, and CLI (`pack/cli.mjs`) with zero network access.
 
 ## Trust Boundaries & Mitigations
 
@@ -10,7 +14,9 @@
 | --- | --- |
 | Command or config injection via `mcpUrl`, `name`, `slug`, or `stdioPackage` | `renderClientRecipe()` enforces strict `SLUG_RE`, `PACKAGE_RE`, `..` rejection, `https://` without credentials, `UNSAFE_CLI_CHARS` / control-character / lone-surrogate rejection, and TOML/YAML string escaping |
 | Unsafe deeplink URI schemes (`javascript:`, `http:`, `data:`) or double-interpolation | `assertSafeDeeplinkTemplate()` allows only explicit safe schemes, blocks forbidden schemes, verifies `https://` hosts against PRC rules, and restricts placeholders to `{slug}`, `{encodedUrl}`, and `{encodedName}` |
-| Unintended egress to blocked PRC domains or `.cn` hosts | `isBlockedPrcHost()` blocks all `23` `PRC_BLOCKED_DOMAINS`, subdomains, `.cn`, and `PRC_EXCLUDED_TOKENS` across client IDs, doc URLs, OAuth endpoints, and recipe URLs |
+| Unintended egress to blocked PRC domains or `.cn` hosts | `isBlockedPrcHost()` blocks all `23` `PRC_BLOCKED_DOMAINS`, subdomains, `.cn`, and `PRC_EXCLUDED_TOKENS` across client IDs, doc URLs, OAuth endpoints, recipe URLs, and packager URLs (`assertSafePublicUrl()`) |
+| Symlink traversal, insecure permissions, or partial writes in `./connect` (`AAC-2`) | Refuses symlinks across every path component, opens existing files with `O_NOFOLLOW`, enforces `0600` on no-op writes, writes via `O_CREAT \| O_EXCL` temp file + `fchmod(0o600)` + atomic rename, creates timestamped `0600` `.bak` backups, filters prototype-pollution keys, and fails closed on malformed marker blocks |
+| ZIP-slip traversal, asset escape, or secret leakage in `./pack` (`AAC-3`) | `normalizeZipPath()` rejects absolute paths, `..`/`.` segments, backslashes, and NUL bytes; `buildZip()` rejects duplicate entries; `pack/cli.mjs` enforces `realpathSync` asset containment inside the config directory; `buildOpenAiPluginBundle()` delegates secret-field rejection to `buildOpenAiOAuthAuth()` when `authType === 'oauth'` |
 | Runtime mutation poisoning shared registries | Module exports are cloned and deeply frozen via `deepFreeze()` before export |
 | Duplicate alias or broken OAuth provider reference | `validateRegistry()` rejects duplicate IDs, alias collisions, and unknown `recommendedOAuthProvider` / `fallbackOAuthProviders` entries |
 | Secret leakage into public Git history | `registry/oauth-providers.json` holds public URLs and protocol flags only; CI runs SHA-256-verified `gitleaks 8.30.1` on every PR and push |
@@ -19,3 +25,4 @@
 
 - Store-sandboxed macOS and Windows builds must continue using paste/CLI/save-panel flows rather than invoking `./connect` on other apps' config files.
 - Upstream AI app docs and OAuth endpoints can change after `checkedAt`; consumers should periodically review `checkedAt` dates.
+- Bounded TOML parser edge cases in `connect/writer.mjs` are tracked in [Issue #5](https://github.com/Colorado-Startups/ai-application-connectors/issues/5); YAML writer edge cases are tracked in [Issue #9](https://github.com/Colorado-Startups/ai-application-connectors/issues/9) and [Issue #13](https://github.com/Colorado-Startups/ai-application-connectors/issues/13).

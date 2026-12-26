@@ -16,6 +16,7 @@ Do not open a public issue for a security vulnerability. A maintainer will respo
 | PRC egress & client filtering | `PRC_BLOCKED_DOMAINS` (`23` domains), `PRC_EXCLUDED_TOKENS`, `isBlockedPrcHost()`, `isAllowedAiClient()` |
 | Recipe injection guards | Rejects `http://`, embedded URL credentials, shell metacharacters, control chars, lone surrogates, path-traversal stdio package names, and unsafe deeplink schemes/placeholders |
 | Atomic `0600` local config writer (`./connect`) | Refuses symlinks across every path component, writes via `O_CREAT \| O_EXCL` temp file + `fchmod(0o600)` + rename, enforces `0600` with `O_NOFOLLOW` on no-op writes, creates timestamped `0600` `.bak` backups, filters prototype-pollution keys, and recognizes legacy `# character-kit` YAML markers |
+| Zero-dep ZIP & directory packagers (`./pack`) | `normalizeZipPath()` rejects traversal, absolute paths, backslashes, and NUL bytes; `buildZip()` rejects duplicate entries; `pack/cli.mjs` enforces `realpathSync` asset containment inside the config directory; `buildOpenAiPluginBundle()` rejects secret fields for OAuth configs via `buildOpenAiOAuthAuth()`; `assertSafePublicUrl()` blocks unsafe and PRC URLs |
 | Deep immutability | Exported registry arrays and objects are recursively frozen at module load |
 | Fork PR isolation | `pull_request` trigger only; no secrets exposed to forks |
 | Secret scanning | CI `secret-scan` runs pinned `gitleaks 8.30.1` with SHA-256 verification and `--self-test` |

@@ -68,12 +68,21 @@ const recipe = renderClientRecipe(hermes, {
 
 ## Roadmap ([Board #56](https://github.com/orgs/Colorado-Startups/projects/56))
 
-| Card | Milestone | Status |
-| --- | --- | --- |
-| `AAC-1` | Canonical 20-AI-app registry and 15 OAuth/OIDC metadata | Done (#1) |
-| `AAC-2` | Atomic `0600` JSONC/TOML/YAML local MCP config writers with `.bak` backups | Done |
-| `AAC-3` | Zero-dep ZIP builder and multi-directory MCP packagers | Done |
-| `AAC-4` | Re-export via `character-kit` facade and retire duplicated client lists | Todo |
+| Card | Priority | Milestone | Status |
+| --- | --- | --- | --- |
+| `AAC-1` | `P0` | Canonical 20-AI-app registry and 15 OAuth/OIDC metadata | Done ([#1](https://github.com/Colorado-Startups/ai-application-connectors/pull/1)) |
+| `AAC-2` | `P0` | Atomic `0600` JSONC/TOML/YAML local MCP config writers with `.bak` backups | Done ([#4](https://github.com/Colorado-Startups/ai-application-connectors/pull/4)) |
+| `AAC-3` | `P1` | Zero-dep ZIP builder and multi-directory MCP packagers | Done ([#6](https://github.com/Colorado-Startups/ai-application-connectors/pull/6)) |
+| `AAC-4` | `P0` | Re-export `ai-application-connectors` via `character-kit` facade | Todo |
+| `AAC-5` | `P0` | Package release readiness, CLI `bin` entrypoints, and trusted npm publish | Todo |
+| `AAC-6` | `P1` | Adopt `ai-application-connectors` in `post-quantum-encrypted-logins` | Todo |
+| `AAC-7` | `P1` | Retire duplicated client lists and packagers across Hero Agent fleet | Todo |
+| `AAC-8` | `P1` | Sync `coloradostartups.org/connect` registry from `ai-application-connectors` | Todo |
+| `AAC-9` | `P1` | Add cross-platform OS config path resolution and installed client detection | Todo |
+| `AAC-10` | `P1` | Add stdio transport writes, dry-run diffs, and universal `connect` CLI | Todo |
+| `AAC-11` | `P2` | Add Cloudflare `workerd` and Node 24/26 portability verification to CI | Todo |
+| `AAC-12` | `P2` | Publish Draft 2020-12 JSON Schemas for non-JS and Rust consumers | Todo |
+| `AAC-13` | `P3` | Add registry freshness, doc URL, and OIDC discovery drift audit | Todo |
 
 ## Local Checks
 
