@@ -548,7 +548,7 @@ export function buildM365Bundle(config) {
     id: appId,
     version,
     developer: {
-      name: requireNonEmptyString(config.developerName || name, 'developerName'),
+      name: truncateCodePoints(requireNonEmptyString(config.developerName || name, 'developerName'), 32),
       websiteUrl,
       privacyUrl,
       termsOfUseUrl,

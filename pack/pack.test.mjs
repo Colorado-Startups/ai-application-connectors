@@ -228,6 +228,44 @@ test('buildServerJson, buildMcpbBundle, buildOpenAiPluginBundle, and buildM365Bu
   });
   assert.equal(m365Legacy.manifestJson.manifestVersion, '1.19');
   assert.equal(m365Legacy.declarativeAgentJson.version, 'v1.3');
+
+  // Teams v1.19 and v1.24 cap developer.name at 32 code points without splitting surrogate pairs.
+  for (const manifestVersion of ['1.24', '1.19']) {
+    const fallbackCap = buildM365Bundle({
+      id: 'long-name-fallback',
+      appId: '11111111-2222-4333-8444-555555555555',
+      name: `${'a'.repeat(31)}🚀extra`,
+      shortDescription: 'Fallback developer.name cap check',
+      version: '1.0.0',
+      manifestVersion,
+      declarativeAgentVersion: manifestVersion === '1.19' ? 'v1.3' : 'v1.4',
+      websiteUrl: 'https://demo.example.org',
+      privacyUrl: 'https://demo.example.org/privacy',
+      termsOfUseUrl: 'https://demo.example.org/terms',
+      mcpUrl: 'https://demo.example.org/mcp',
+      tools: sampleTools(),
+    });
+    assert.equal(fallbackCap.manifestJson.developer.name, `${'a'.repeat(31)}🚀`);
+    assert.equal(Array.from(fallbackCap.manifestJson.developer.name).length, 32);
+
+    const explicitCap = buildM365Bundle({
+      id: 'long-dev-explicit',
+      appId: '11111111-2222-4333-8444-555555555555',
+      name: 'Short App',
+      developerName: `${'d'.repeat(31)}✨overflow`,
+      shortDescription: 'Explicit developer.name cap check',
+      version: '1.0.0',
+      manifestVersion,
+      declarativeAgentVersion: manifestVersion === '1.19' ? 'v1.3' : 'v1.4',
+      websiteUrl: 'https://demo.example.org',
+      privacyUrl: 'https://demo.example.org/privacy',
+      termsOfUseUrl: 'https://demo.example.org/terms',
+      mcpUrl: 'https://demo.example.org/mcp',
+      tools: sampleTools(),
+    });
+    assert.equal(explicitCap.manifestJson.developer.name, `${'d'.repeat(31)}✨`);
+    assert.equal(Array.from(explicitCap.manifestJson.developer.name).length, 32);
+  }
 });
 
 test('multi-directory packagers build Claude, OpenAI Apps, and unified client bundles', () => {
