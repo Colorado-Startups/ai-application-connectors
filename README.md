@@ -68,7 +68,7 @@ const recipe = renderClientRecipe(hermes, {
 
 | Card | Milestone | Status |
 | --- | --- | --- |
-| `AAC-1` | Canonical 20-AI-app registry and 15 OAuth/OIDC metadata | In PR |
+| `AAC-1` | Canonical 20-AI-app registry and 15 OAuth/OIDC metadata | Done (#1) |
 | `AAC-2` | Atomic `0600` JSONC/TOML/YAML local MCP config writers with `.bak` backups | Todo |
 | `AAC-3` | Zero-dep ZIP builder and multi-directory MCP packagers | Todo |
 | `AAC-4` | Re-export via `character-kit` facade and retire duplicated client lists | Todo |
