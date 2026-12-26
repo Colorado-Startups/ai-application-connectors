@@ -58,7 +58,7 @@ export const AI_CLIENT_AUTH_MODES = Object.freeze(['oauth21_dcr', 'pairing_code'
 export const DEFAULT_AI_CONNECTOR_SCOPES = Object.freeze(['mcp:read', 'mcp:tools']);
 export const OAUTH_PROVIDER_TIERS = Object.freeze(['featured', 'ai-app', 'community']);
 
-export const PRC_EXCLUDED_TOKENS = Object.freeze(new Set([
+const PRC_EXCLUDED_TOKEN_LIST = [
   'deepseek',
   'qwen',
   'kimi',
@@ -83,7 +83,24 @@ export const PRC_EXCLUDED_TOKENS = Object.freeze(new Set([
   'baichuan',
   'sensetime',
   'lingyiwanwu',
-]));
+];
+
+const PRC_EXCLUDED_TOKEN_SET = new Set(PRC_EXCLUDED_TOKEN_LIST);
+
+function createReadonlySet(values) {
+  const set = new Set(values);
+  const blockMutation = () => {
+    throw new TypeError('Cannot mutate readonly PRC_EXCLUDED_TOKENS set');
+  };
+  Object.defineProperties(set, {
+    add: { value: blockMutation, enumerable: false, writable: false, configurable: false },
+    delete: { value: blockMutation, enumerable: false, writable: false, configurable: false },
+    clear: { value: blockMutation, enumerable: false, writable: false, configurable: false },
+  });
+  return Object.freeze(set);
+}
+
+export const PRC_EXCLUDED_TOKENS = createReadonlySet(PRC_EXCLUDED_TOKEN_LIST);
 
 export const PRC_BLOCKED_DOMAINS = Object.freeze([
   'deepseek.com',
@@ -136,6 +153,7 @@ const VALID_REMOTE_KINDS = new Set([
   'windsurfServerUrl',
 ]);
 const ALLOWED_DEEPLINK_VARS = new Set(['slug', 'encodedUrl', 'encodedName']);
+const ALLOWED_DEEPLINK_SCHEMES = new Set(['goose', 'https']);
 const FORBIDDEN_URL_SCHEMES = new Set(['javascript', 'data', 'vbscript', 'file', 'blob', 'about', 'http']);
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const PACKAGE_RE = /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/;
@@ -202,7 +220,7 @@ export function isBlockedPrcHost(hostname) {
     return true;
   }
   return normalized.split('.').some((label) => (
-    label.split('-').some((part) => PRC_EXCLUDED_TOKENS.has(part))
+    label.split('-').some((part) => PRC_EXCLUDED_TOKEN_SET.has(part))
   ));
 }
 
@@ -252,9 +270,9 @@ export function isAllowedAiClient(nameOrId) {
   if (!raw || hasControlOrLoneSurrogate(raw)) return false;
   const words = tokenizeWords(raw);
   if (words.length === 0) return false;
-  if (words.some((w) => PRC_EXCLUDED_TOKENS.has(w))) return false;
+  if (words.some((w) => PRC_EXCLUDED_TOKEN_SET.has(w))) return false;
   const lower = raw.toLowerCase();
-  const tokens = lower.split(/[\s/?#:@()[\],;'"<>=\\]+/);
+  const tokens = lower.split(/[\s/?#:@&()[\],;'"<>=\\]+/);
   return !tokens.some((token) => token && isBlockedPrcHost(token));
 }
 
@@ -372,8 +390,8 @@ function assertSafeDeeplinkTemplate(template, label) {
     throw new TypeError(`${label} must include an explicit URI scheme (e.g. goose://)`);
   }
   const scheme = schemeMatch[1];
-  if (FORBIDDEN_URL_SCHEMES.has(scheme)) {
-    throw new TypeError(`${label} uses forbidden scheme: ${scheme}`);
+  if (FORBIDDEN_URL_SCHEMES.has(scheme) || !ALLOWED_DEEPLINK_SCHEMES.has(scheme)) {
+    throw new TypeError(`${label} uses disallowed scheme: ${scheme}`);
   }
   if (scheme === 'https') {
     const sampleUrl = template.replace(PLACEHOLDER_RE, 'demo');

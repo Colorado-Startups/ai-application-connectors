@@ -25,6 +25,7 @@ import {
   OAUTH_PROVIDERS_CHECKED_AT,
   OAUTH_PROVIDERS_VERSION,
   PRC_BLOCKED_DOMAINS,
+  PRC_EXCLUDED_TOKENS,
   REGISTRY_VERSION,
   renderClientRecipe,
   resolveClientId,
@@ -186,9 +187,16 @@ test('PRC_BLOCKED_DOMAINS preserves 23 blocked domains and blocks subdomains, .c
   assert.equal(isBlockedPrcHost('mcp.qwen-proxy.example.com'), true);
   assert.equal(isBlockedPrcHost('example.org'), false);
 
-  for (const blocked of ['deepseek', 'qwen', 'kimi', 'moonshot', 'zhipu', 'glm', 'minimax', 'ernie', 'doubao', 'trae']) {
+  for (const blocked of ['deepseek', 'qwen', 'kimi', 'moonshot', 'zhipu', 'glm', 'minimax', 'ernie', 'doubao', 'trae', 'foo&01.ai']) {
     assert.equal(isAllowedAiClient(blocked), false);
   }
+
+  assert.throws(() => PRC_EXCLUDED_TOKENS.delete('qwen'), TypeError);
+  assert.throws(() => PRC_EXCLUDED_TOKENS.clear(), TypeError);
+  assert.throws(() => PRC_EXCLUDED_TOKENS.add('test'), TypeError);
+  assert.equal(PRC_EXCLUDED_TOKENS.has('qwen'), true);
+  assert.equal(isAllowedAiClient('qwen'), false);
+  assert.equal(isBlockedPrcHost('mcp.qwen-proxy.example.com'), true);
 });
 
 test('renderClientRecipe renders JSON, TOML, YAML, deeplinks, and auth metadata while rejecting unsafe inputs', () => {
