@@ -11,14 +11,15 @@ flowchart LR
   API --> WEB["MCP builders & directories"]
 ```
 
-## What Ships Now (`AAC-1`)
+## What Ships Now (`AAC-1`, `AAC-2`)
 
 | Module | Export / File | Purpose |
 | --- | --- | --- |
 | Canonical 20-AI-app registry | [`registry/ai-clients.json`](registry/ai-clients.json) | 20 unique open-weight-first entries (`hermes` through `windsurf`, including `boodlebox`), alias deduplication, CLI/config recipe templates, and auth-capability fields |
 | Canonical 15 OAuth/OIDC metadata | [`registry/oauth-providers.json`](registry/oauth-providers.json) | 15 provider endpoint and capability records (`featured`, `ai-app`, `community`) with PKCE, OIDC, `responseMode`, and `clientAuth` metadata; zero secrets |
 | Portable pure-ESM SDK | [`registry/index.mjs`](registry/index.mjs), [`index.mjs`](index.mjs) | Lookup, alias resolution, tier grouping, safe recipe rendering, cross-registry validation, and 23 `PRC_BLOCKED_DOMAINS` egress checks (`node:*`-free, `structuredClone`-free) |
-| Type declarations | [`registry/index.d.ts`](registry/index.d.ts), [`index.d.ts`](index.d.ts) | Strict TypeScript definitions |
+| Atomic `0600` config writers (`AAC-2`) | [`connect/index.mjs`](connect/index.mjs), [`connect/writer.mjs`](connect/writer.mjs) | Node-only subpath (`@colorado-startups/ai-application-connectors/connect`) for comment-preserving JSONC, TOML, and indent-aware YAML upserts/removals with symlink refusal, mode `0600` enforcement, and timestamped `.bak` backups |
+| Type declarations | [`registry/index.d.ts`](registry/index.d.ts), [`connect/index.d.ts`](connect/index.d.ts), [`index.d.ts`](index.d.ts) | Strict TypeScript definitions |
 
 ## Tier Breakdown (20 AI Applications)
 
@@ -69,7 +70,7 @@ const recipe = renderClientRecipe(hermes, {
 | Card | Milestone | Status |
 | --- | --- | --- |
 | `AAC-1` | Canonical 20-AI-app registry and 15 OAuth/OIDC metadata | Done (#1) |
-| `AAC-2` | Atomic `0600` JSONC/TOML/YAML local MCP config writers with `.bak` backups | Todo |
+| `AAC-2` | Atomic `0600` JSONC/TOML/YAML local MCP config writers with `.bak` backups | Done |
 | `AAC-3` | Zero-dep ZIP builder and multi-directory MCP packagers | Todo |
 | `AAC-4` | Re-export via `character-kit` facade and retire duplicated client lists | Todo |
 

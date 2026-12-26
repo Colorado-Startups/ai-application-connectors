@@ -14,7 +14,11 @@
       "default": "./registry/index.mjs"
     },
     "./registry/ai-clients.json": "./registry/ai-clients.json",
-    "./registry/oauth-providers.json": "./registry/oauth-providers.json"
+    "./registry/oauth-providers.json": "./registry/oauth-providers.json",
+    "./connect": {
+      "types": "./connect/index.d.ts",
+      "default": "./connect/index.mjs"
+    }
   },
   "files": [
     "index.mjs",
@@ -23,6 +27,9 @@
     "registry/index.d.ts",
     "registry/ai-clients.json",
     "registry/oauth-providers.json",
+    "connect/index.mjs",
+    "connect/index.d.ts",
+    "connect/writer.mjs",
     "LICENSE",
     "README.md",
     "SECURITY.md",
@@ -39,7 +46,7 @@
   "scripts": {
     "check:dashes": "node tools/check-dashes.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"registry/*.test.mjs\""
+    "test": "node --test \"registry/*.test.mjs\" \"connect/*.test.mjs\""
   },
   "devDependencies": {
     "typescript": "6.0.3"

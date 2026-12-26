@@ -12,10 +12,11 @@
 
 ## Exports
 
-- `.` -> `index.mjs` / `index.d.ts` (re-exports `./registry`)
-- `./registry` -> `registry/index.mjs` / `registry/index.d.ts`
+- `.` -> `index.mjs` / `index.d.ts` (re-exports `./registry`; zero `node:*` imports)
+- `./registry` -> `registry/index.mjs` / `registry/index.d.ts` (zero `node:*` imports)
 - `./registry/ai-clients.json`
 - `./registry/oauth-providers.json`
+- `./connect` -> `connect/index.mjs` / `connect/index.d.ts` (Node-only `node:fs`/`node:crypto`/`node:path` atomic `0600` JSONC/TOML/YAML MCP config writer with symlink refusal and `.bak` backups)
 
 ## Documentation
 
