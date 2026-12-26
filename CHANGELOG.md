@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to `@colorado-startups/ai-application-connectors` are recorded here.
+
+## Versioning Policy
+
+- Pre-1.0 (`0.x.y`): minor bumps may introduce breaking changes; patch bumps are backwards-compatible fixes.
+- Starting at `1.0.0`: follows [Semantic Versioning 2.0.0](https://semver.org/).
+- Git release tags use the form `vX.Y.Z` and must match `package.json` `version`.
+
+## [0.1.0] - 2026-12-26
+
+Initial release covering the canonical registry, atomic config writers, deterministic MCP packagers, CLI `bin`, and OIDC trusted publishing workflow.
+
+| Milestone | PRs | Summary |
+| --- | --- | --- |
+| `AAC-1` | [#1](https://github.com/Colorado-Startups/ai-application-connectors/pull/1) | Canonical 20 non-PRC AI app registry, 15 OAuth/OIDC provider capability mappings, and portable pure-ESM SDK |
+| `AAC-2` | [#4](https://github.com/Colorado-Startups/ai-application-connectors/pull/4), [#17](https://github.com/Colorado-Startups/ai-application-connectors/pull/17), [#19](https://github.com/Colorado-Startups/ai-application-connectors/pull/19) | Node-only `./connect` atomic `0600` JSONC, TOML, and YAML local MCP config writer |
+| `AAC-3` | [#6](https://github.com/Colorado-Startups/ai-application-connectors/pull/6), [#18](https://github.com/Colorado-Startups/ai-application-connectors/pull/18), [#20](https://github.com/Colorado-Startups/ai-application-connectors/pull/20) | Node-only `./pack` zero-dep ZIP builder, multi-directory packagers, and CLI |
+| `AAC-5` | Release readiness | `ai-connectors-pack` CLI `bin`, `npm run check:pack`, `CHANGELOG.md`, and OIDC trusted npm publish workflow |
+
+### Added
+
+- **Registry & portable SDK (`AAC-1`)**: `registry/ai-clients.json` (20 unique non-PRC AI desktop and CLI apps, open-weight first), `registry/oauth-providers.json` (15 OAuth 2.0 / OIDC provider capability mappings with zero secrets), `.` and `./registry` pure-ESM exports (zero `node:*` imports, zero `structuredClone`), 23 `PRC_BLOCKED_DOMAINS` egress checks, and strict TypeScript declarations.
+- **Local config writer (`AAC-2`)**: `@colorado-startups/ai-application-connectors/connect` for comment-preserving JSONC, TOML, and indent-aware YAML upserts and removals with symlink refusal, `0600` enforcement via `O_CREAT | O_EXCL` temp file + `fchmod` + atomic rename, timestamped `.bak` backups, escaped/quoted TOML and YAML key handling, inline-table support, and YAML document-boundary guards.
+- **ZIP & multi-directory packagers (`AAC-3`)**: `@colorado-startups/ai-application-connectors/pack` for deterministic ZIP builds (`crc32`, path-traversal guards), `server.json`, `.mcpb`, OpenAI Plugin ZIP, M365 Copilot (`v1.24`/`v1.4`/`v2.4` and `1.19`/`v1.3`), Claude Directory, `buildDirectoryPackage()` with alias resolution and `clientIds` validation, and `pack/cli.mjs` with `realpathSync` asset containment and manifest ID/path validation.
+- **Packaging, CLI `bin`, and trusted publishing (`AAC-5`)**:
+  - `#!/usr/bin/env node` shebang, executable mode, and symlink-safe direct-invocation guard on `pack/cli.mjs`, exposed as `"bin": { "ai-connectors-pack": "./pack/cli.mjs" }`.
+  - `tools/check-pack.mjs` (`npm run check:pack`) verifying the exact `package.json` `files` allowlist, offline tarball install, all 6 exported subpaths, and direct `ai-connectors-pack` CLI execution.
+  - `.github/workflows/release.yml` for tag-triggered (`v*`) OIDC trusted npm publishing (`id-token: write`, `--provenance`, zero stored npm tokens) and GitHub Release creation.

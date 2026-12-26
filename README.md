@@ -11,7 +11,7 @@ flowchart LR
   API --> WEB["MCP builders & directories"]
 ```
 
-## What Ships Now (`AAC-1`, `AAC-2`, `AAC-3`)
+## What Ships Now (`AAC-1`, `AAC-2`, `AAC-3`, `AAC-5`)
 
 | Module | Export / File | Purpose |
 | --- | --- | --- |
@@ -19,7 +19,8 @@ flowchart LR
 | Canonical 15 OAuth/OIDC metadata | [`registry/oauth-providers.json`](registry/oauth-providers.json) | 15 provider endpoint and capability records (`featured`, `ai-app`, `community`) with PKCE, OIDC, `responseMode`, and `clientAuth` metadata; zero secrets |
 | Portable pure-ESM SDK | [`registry/index.mjs`](registry/index.mjs), [`index.mjs`](index.mjs) | Lookup, alias resolution, tier grouping, safe recipe rendering, cross-registry validation, and 23 `PRC_BLOCKED_DOMAINS` egress checks (`node:*`-free, `structuredClone`-free) |
 | Atomic `0600` config writers (`AAC-2`) | [`connect/index.mjs`](connect/index.mjs), [`connect/writer.mjs`](connect/writer.mjs) | Node-only subpath (`@colorado-startups/ai-application-connectors/connect`) for comment-preserving JSONC, TOML, and indent-aware YAML upserts/removals with symlink refusal, mode `0600` enforcement, and timestamped `.bak` backups |
-| Zero-dep ZIP & directory packagers (`AAC-3`) | [`pack/index.mjs`](pack/index.mjs), [`pack/zip.mjs`](pack/zip.mjs), [`pack/manifests.mjs`](pack/manifests.mjs), [`pack/cli.mjs`](pack/cli.mjs) | Node-only subpath (`@colorado-startups/ai-application-connectors/pack`) for deterministic ZIP builds (`crc32`, path-traversal guards), `server.json`, `.mcpb`, OpenAI Plugin ZIP, M365 Copilot `v1.24`/`v1.4`/`v2.4` (with `1.19`/`v1.3` option), Claude Directory, and multi-directory CLI (`--directory-bundle`) |
+| Zero-dep ZIP & directory packagers (`AAC-3`) | [`pack/index.mjs`](pack/index.mjs), [`pack/zip.mjs`](pack/zip.mjs), [`pack/manifests.mjs`](pack/manifests.mjs), [`pack/cli.mjs`](pack/cli.mjs) | Node-only subpath (`@colorado-startups/ai-application-connectors/pack`) and `ai-connectors-pack` CLI `bin` for deterministic ZIP builds (`crc32`, path-traversal guards), `server.json`, `.mcpb`, OpenAI Plugin ZIP, M365 Copilot `v1.24`/`v1.4`/`v2.4` (with `1.19`/`v1.3` option), Claude Directory, and multi-directory CLI (`--directory-bundle`) |
+| Release & tarball verification (`AAC-5`) | [`tools/check-pack.mjs`](tools/check-pack.mjs), [`CHANGELOG.md`](CHANGELOG.md), [`.github/workflows/release.yml`](.github/workflows/release.yml) | Offline tarball install, `files` allowlist and subpath verification (`npm run check:pack`), `0.1.0` changelog, and tag-triggered OIDC trusted npm publishing (`--provenance`) |
 | Type declarations | [`registry/index.d.ts`](registry/index.d.ts), [`connect/index.d.ts`](connect/index.d.ts), [`pack/index.d.ts`](pack/index.d.ts), [`index.d.ts`](index.d.ts) | Strict TypeScript definitions |
 
 ## Tier Breakdown (20 AI Applications)
@@ -90,10 +91,11 @@ const recipe = renderClientRecipe(hermes, {
 npm run check:dashes
 npm run typecheck
 npm test
+npm run check:pack
 ```
 
 ## Security & License
 
 - Apache-2.0 (`LICENSE`).
 - Zero runtime dependencies, zero OAuth client secrets, zero product branding.
-- See [`SECURITY.md`](SECURITY.md) and [`THREAT-MODEL.md`](THREAT-MODEL.md).
+- See [`CHANGELOG.md`](CHANGELOG.md), [`SECURITY.md`](SECURITY.md), and [`THREAT-MODEL.md`](THREAT-MODEL.md).
