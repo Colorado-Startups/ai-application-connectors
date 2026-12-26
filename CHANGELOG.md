@@ -17,7 +17,7 @@ Initial release covering the canonical registry, atomic config writers, determin
 | `AAC-1` | [#1](https://github.com/Colorado-Startups/ai-application-connectors/pull/1) | Canonical 20 non-PRC AI app registry, 15 OAuth/OIDC provider capability mappings, and portable pure-ESM SDK |
 | `AAC-2` | [#4](https://github.com/Colorado-Startups/ai-application-connectors/pull/4), [#17](https://github.com/Colorado-Startups/ai-application-connectors/pull/17), [#19](https://github.com/Colorado-Startups/ai-application-connectors/pull/19) | Node-only `./connect` atomic `0600` JSONC, TOML, and YAML local MCP config writer |
 | `AAC-3` | [#6](https://github.com/Colorado-Startups/ai-application-connectors/pull/6), [#18](https://github.com/Colorado-Startups/ai-application-connectors/pull/18), [#20](https://github.com/Colorado-Startups/ai-application-connectors/pull/20) | Node-only `./pack` zero-dep ZIP builder, multi-directory packagers, and CLI |
-| `AAC-5` | Release readiness | `ai-connectors-pack` CLI `bin`, `npm run check:pack`, `CHANGELOG.md`, and OIDC trusted npm publish workflow |
+| `AAC-5` | [#22](https://github.com/Colorado-Startups/ai-application-connectors/pull/22) | `ai-connectors-pack` CLI `bin`, `npm run check:pack`, `CHANGELOG.md`, and OIDC trusted npm publish workflow |
 
 ### Added
 

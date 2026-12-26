@@ -75,7 +75,7 @@ const recipe = renderClientRecipe(hermes, {
 | `AAC-2` | `P0` | Atomic `0600` JSONC/TOML/YAML local MCP config writers with `.bak` backups | Done ([#4](https://github.com/Colorado-Startups/ai-application-connectors/pull/4)) |
 | `AAC-3` | `P1` | Zero-dep ZIP builder and multi-directory MCP packagers | Done ([#6](https://github.com/Colorado-Startups/ai-application-connectors/pull/6)) |
 | `AAC-4` | `P0` | Re-export `ai-application-connectors` via `character-kit` facade | Todo |
-| `AAC-5` | `P0` | Package release readiness, CLI `bin` entrypoints, and trusted npm publish | Todo |
+| `AAC-5` | `P0` | Package release readiness, CLI `bin` entrypoints, and trusted npm publish | Done ([#22](https://github.com/Colorado-Startups/ai-application-connectors/pull/22)) |
 | `AAC-6` | `P1` | Adopt `ai-application-connectors` in `post-quantum-encrypted-logins` | Todo |
 | `AAC-7` | `P1` | Retire duplicated client lists and packagers across Hero Agent fleet | Todo |
 | `AAC-8` | `P1` | Sync `coloradostartups.org/connect` registry from `ai-application-connectors` | Todo |
