@@ -128,6 +128,26 @@ test('writeClientConfig and removeClientConfig enforce 0600, backups, and format
     assert.equal(legacyAfter.includes('character-kit'), false);
     assert.ok(legacyAfter.includes('keep_me:'));
 
+    // 3d-ii. Cross-section markers outside rootKey are left intact, and unclosed markers throw.
+    const crossSectionPath = path.join(dir, 'cross-section.yaml');
+    fs.writeFileSync(
+      crossSectionPath,
+      'other_section:\n  # ai-application-connectors:begin demo-mcp\n  keep_other: true\n  # ai-application-connectors:end demo-mcp\nextensions:\n  keep_ext:\n    enabled: true\n',
+    );
+    const crossRm = removeClientConfig({ filePath: crossSectionPath, slug: 'demo-mcp', clientId: 'goose' });
+    assert.equal(crossRm.changed, false);
+    assert.ok(fs.readFileSync(crossSectionPath, 'utf8').includes('keep_other: true'));
+
+    const unclosedMarkerPath = path.join(dir, 'unclosed-marker.yaml');
+    fs.writeFileSync(
+      unclosedMarkerPath,
+      'extensions:\n  # ai-application-connectors:begin demo-mcp\n  demo-mcp:\n    enabled: true\nother:\n  keep: true\n',
+    );
+    assert.throws(
+      () => removeClientConfig({ filePath: unclosedMarkerPath, slug: 'demo-mcp', clientId: 'goose' }),
+      /Unclosed YAML connector marker/,
+    );
+
     // 3e. OpenClaw nested `mcp.servers` and AnythingLLM `type: streamable` JSON writers.
     const openclawPath = path.join(dir, 'openclaw.json');
     fs.writeFileSync(openclawPath, JSON.stringify({ theme: 'light', mcp: { servers: { keep: { url: 'https://keep.example.com/mcp', transport: 'streamable-http' } } } }, null, 2));

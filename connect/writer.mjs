@@ -75,7 +75,6 @@ function writeAtomic0600(targetPath, content) {
     fs.closeSync(fd);
   }
   fs.renameSync(tmpPath, targetPath);
-  fs.chmodSync(targetPath, 0o600);
 }
 
 function enforceMode0600(resolvedPath) {
@@ -812,19 +811,23 @@ function removeYamlSectionEntry(raw, slug, rootKey = 'extensions') {
   for (const line of lines) {
     const trimmed = line.trim();
     const indentLen = measureLeadingSpaces(line);
-    if (startMarkers.has(trimmed) && indentLen > 0) {
+    const topHeader = splitYamlTopLevelHeader(line);
+    if (skippingMarkers) {
+      if (endMarkers.has(trimmed)) {
+        skippingMarkers = false;
+        continue;
+      }
+      if (topHeader !== null) {
+        throw new Error(`Unclosed YAML connector marker for slug "${slug}" before "${topHeader.key}:"`);
+      }
+      continue;
+    }
+    if (inSection && indentLen > 0 && startMarkers.has(trimmed)) {
       skippingMarkers = true;
       removed = true;
       continue;
     }
-    if (skippingMarkers) {
-      if (endMarkers.has(trimmed)) {
-        skippingMarkers = false;
-      }
-      continue;
-    }
 
-    const topHeader = splitYamlTopLevelHeader(line);
     if (topHeader !== null) {
       inSection = topHeader.key === rootKey;
       sectionChildIndent = null;
@@ -864,6 +867,9 @@ function removeYamlSectionEntry(raw, slug, rootKey = 'extensions') {
     }
 
     out.push(line);
+  }
+  if (skippingMarkers) {
+    throw new Error(`Unclosed YAML connector marker for slug "${slug}"`);
   }
   if (skipping && buffered.length > 0) {
     out.push(...buffered);
@@ -935,13 +941,24 @@ function removeYamlConfig(existingRaw, kind, slug) {
 }
 
 function readExisting(resolvedPath) {
+  const noFollowFlag = fs.constants.O_NOFOLLOW || 0;
+  let fd;
   try {
-    return fs.readFileSync(resolvedPath, 'utf8');
+    fd = fs.openSync(resolvedPath, fs.constants.O_RDONLY | noFollowFlag);
   } catch (err) {
     if (err && err.code === 'ENOENT') {
       return null;
     }
     throw err;
+  }
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) {
+      throw new Error(`Refusing non-regular file at config path: ${resolvedPath}`);
+    }
+    return fs.readFileSync(fd, 'utf8');
+  } finally {
+    fs.closeSync(fd);
   }
 }
 
