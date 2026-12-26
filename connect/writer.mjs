@@ -852,11 +852,158 @@ function removeTomlConfig(existingRaw, slug) {
   return { changed: true, content: text ? `${text}\n` : '' };
 }
 
-function splitYamlTopLevelHeader(line) {
-  if (!line || line[0] === ' ' || line[0] === '\t' || line[0] === '#') return null;
-  const colonIdx = line.indexOf(':');
-  if (colonIdx <= 0) return null;
-  const key = line.slice(0, colonIdx).trim();
+function isYamlDocStart(line) {
+  return line === '---' || line.startsWith('--- ') || line.startsWith('---\t');
+}
+
+function isYamlDocEnd(line) {
+  return line === '...' || line.startsWith('... ') || line.startsWith('...\t');
+}
+
+function analyzeYamlDocumentBounds(lines) {
+  let docStartIdx = -1;
+  let docEndIdx = -1;
+  let sawContentBeforeStart = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (docEndIdx !== -1) {
+      if (trimmed !== '' && !trimmed.startsWith('#')) {
+        throw new Error('Unsupported multi-document YAML file');
+      }
+      continue;
+    }
+    if (isYamlDocStart(line)) {
+      if (docStartIdx !== -1 || sawContentBeforeStart) {
+        throw new Error('Unsupported multi-document YAML file');
+      }
+      const rest = line.slice(3).trim();
+      if (rest && !rest.startsWith('#')) {
+        throw new Error(`Unsupported inline YAML document value: ${line}`);
+      }
+      docStartIdx = i;
+      continue;
+    }
+    if (isYamlDocEnd(line)) {
+      const rest = line.slice(3).trim();
+      if (rest && !rest.startsWith('#')) {
+        throw new Error(`Unsupported YAML document terminator line: ${line}`);
+      }
+      docEndIdx = i;
+      continue;
+    }
+    if (docStartIdx === -1 && trimmed !== '' && !trimmed.startsWith('#') && !line.startsWith('%')) {
+      sawContentBeforeStart = true;
+    }
+  }
+
+  return { docStartIdx, docEndIdx };
+}
+
+function decodeYamlDoubleQuotedKey(text) {
+  if (text[0] !== '"') return null;
+  let i = 1;
+  const len = text.length;
+  let val = '';
+  while (i < len && text[i] !== '"') {
+    const ch = text[i];
+    if (ch === '\\') {
+      i += 1;
+      if (i >= len) return null;
+      const esc = text[i];
+      if (esc === '0') val += '\0';
+      else if (esc === 'a') val += '\x07';
+      else if (esc === 'b') val += '\b';
+      else if (esc === 't' || esc === '\t') val += '\t';
+      else if (esc === 'n') val += '\n';
+      else if (esc === 'v') val += '\v';
+      else if (esc === 'f') val += '\f';
+      else if (esc === 'r') val += '\r';
+      else if (esc === 'e') val += '\x1b';
+      else if (esc === ' ') val += ' ';
+      else if (esc === '"') val += '"';
+      else if (esc === '/') val += '/';
+      else if (esc === '\\') val += '\\';
+      else if (esc === 'N') val += '\u0085';
+      else if (esc === '_') val += '\u00a0';
+      else if (esc === 'L') val += '\u2028';
+      else if (esc === 'P') val += '\u2029';
+      else if (esc === 'x' || esc === 'u' || esc === 'U') {
+        const digits = esc === 'x' ? 2 : esc === 'u' ? 4 : 8;
+        const hex = text.slice(i + 1, i + 1 + digits);
+        if (hex.length !== digits || !/^[0-9a-fA-F]+$/.test(hex)) return null;
+        const code = Number.parseInt(hex, 16);
+        if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return null;
+        val += String.fromCodePoint(code);
+        i += digits;
+      } else {
+        return null;
+      }
+    } else {
+      val += ch;
+    }
+    i += 1;
+  }
+  if (text[i] !== '"') return null;
+  return { value: val, nextIndex: i + 1 };
+}
+
+function decodeYamlSingleQuotedKey(text) {
+  if (text[0] !== "'") return null;
+  let i = 1;
+  const len = text.length;
+  let val = '';
+  while (i < len) {
+    const ch = text[i];
+    if (ch === "'") {
+      if (text[i + 1] === "'") {
+        val += "'";
+        i += 2;
+        continue;
+      }
+      return { value: val, nextIndex: i + 1 };
+    }
+    val += ch;
+    i += 1;
+  }
+  return null;
+}
+
+function parseYamlMappingLine(line, { throwOnMalformedQuotedKey = false } = {}) {
+  if (!line || line[0] === '#' || isYamlDocStart(line) || isYamlDocEnd(line)) return null;
+  let key;
+  let colonIdx = -1;
+  if (line[0] === '"' || line[0] === "'") {
+    const decoded = line[0] === '"' ? decodeYamlDoubleQuotedKey(line) : decodeYamlSingleQuotedKey(line);
+    if (!decoded) {
+      if (throwOnMalformedQuotedKey) {
+        throw new Error('Unsupported quoted YAML key syntax');
+      }
+      return null;
+    }
+    let i = decoded.nextIndex;
+    while (i < line.length && (line[i] === ' ' || line[i] === '\t')) i += 1;
+    if (line[i] !== ':') {
+      if (throwOnMalformedQuotedKey) {
+        throw new Error('Unsupported quoted YAML key syntax');
+      }
+      return null;
+    }
+    key = decoded.value;
+    colonIdx = i;
+  } else {
+    for (let i = 0; i < line.length; i += 1) {
+      if (line[i] === ':' && (i + 1 === line.length || line[i + 1] === ' ' || line[i + 1] === '\t')) {
+        colonIdx = i;
+        break;
+      }
+    }
+    if (colonIdx <= 0) return null;
+    key = line.slice(0, colonIdx).trim();
+    if (!key || key === '---' || key === '...') return null;
+  }
+
   const restRaw = line.slice(colonIdx + 1);
   // Find inline comment outside single/double quotes.
   let inSingle = false;
@@ -885,6 +1032,13 @@ function splitYamlTopLevelHeader(line) {
   return { key, valuePart, commentPart };
 }
 
+function splitYamlTopLevelHeader(line) {
+  if (!line || line[0] === ' ' || line[0] === '\t' || line[0] === '#' || isYamlDocStart(line) || isYamlDocEnd(line)) {
+    return null;
+  }
+  return parseYamlMappingLine(line, { throwOnMalformedQuotedKey: true });
+}
+
 function measureLeadingSpaces(line) {
   let count = 0;
   while (count < line.length && line[count] === ' ') {
@@ -896,7 +1050,7 @@ function measureLeadingSpaces(line) {
 function detectYamlSectionChildIndent(lines, rootIdx) {
   for (let i = rootIdx + 1; i < lines.length; i += 1) {
     const line = lines[i];
-    if (splitYamlTopLevelHeader(line) !== null) break;
+    if (isYamlDocStart(line) || isYamlDocEnd(line) || splitYamlTopLevelHeader(line) !== null) break;
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
     const indentLen = measureLeadingSpaces(line);
@@ -911,7 +1065,7 @@ function findYamlSectionInsertIndex(lines, rootIdx) {
   let lastContentIdx = rootIdx;
   for (let i = rootIdx + 1; i < lines.length; i += 1) {
     const line = lines[i];
-    if (splitYamlTopLevelHeader(line) !== null) {
+    if (isYamlDocStart(line) || isYamlDocEnd(line) || splitYamlTopLevelHeader(line) !== null) {
       return lastContentIdx + 1;
     }
     if (line.trim() !== '' && (measureLeadingSpaces(line) > 0 || !line.startsWith('#'))) {
@@ -923,6 +1077,7 @@ function findYamlSectionInsertIndex(lines, rootIdx) {
 
 function removeYamlSectionEntry(raw, slug, rootKey = 'extensions') {
   const lines = raw.replaceAll('\r\n', '\n').split('\n');
+  analyzeYamlDocumentBounds(lines);
   const startMarkers = new Set([
     `# ai-application-connectors:begin ${slug}`,
     `# character-kit:begin ${slug}`,
@@ -931,7 +1086,6 @@ function removeYamlSectionEntry(raw, slug, rootKey = 'extensions') {
     `# ai-application-connectors:end ${slug}`,
     `# character-kit:end ${slug}`,
   ]);
-  const targetPrefix = `${slug}:`;
   const out = [];
   let buffered = [];
   let inSection = false;
@@ -951,20 +1105,30 @@ function removeYamlSectionEntry(raw, slug, rootKey = 'extensions') {
   for (const line of lines) {
     const trimmed = line.trim();
     const indentLen = measureLeadingSpaces(line);
-    const topHeader = splitYamlTopLevelHeader(line);
+    const isBoundary = isYamlDocStart(line) || isYamlDocEnd(line);
+    const topHeader = isBoundary ? null : splitYamlTopLevelHeader(line);
     if (skippingMarkers) {
       if (endMarkers.has(trimmed)) {
         skippingMarkers = false;
         continue;
       }
-      if (topHeader !== null) {
-        throw new Error(`Unclosed YAML connector marker for slug "${slug}" before "${topHeader.key}:"`);
+      if (topHeader !== null || isBoundary) {
+        const boundaryLabel = isBoundary ? trimmed : `${topHeader.key}:`;
+        throw new Error(`Unclosed YAML connector marker for slug "${slug}" before "${boundaryLabel}"`);
       }
       continue;
     }
     if (inSection && indentLen > 0 && startMarkers.has(trimmed)) {
       skippingMarkers = true;
       removed = true;
+      continue;
+    }
+
+    if (isBoundary) {
+      inSection = false;
+      sectionChildIndent = null;
+      if (skipping) endSkipAndFlush();
+      out.push(line);
       continue;
     }
 
@@ -989,14 +1153,17 @@ function removeYamlSectionEntry(raw, slug, rootKey = 'extensions') {
         }
         continue;
       }
-      if (indentLen === childIndent && (trimmed === targetPrefix || trimmed.startsWith(`${targetPrefix} `))) {
-        if (skipping) buffered = [];
-        skipping = true;
-        removed = true;
-        continue;
-      }
-      if (indentLen === childIndent && skipping) {
-        endSkipAndFlush();
+      if (indentLen === childIndent) {
+        const childHeader = parseYamlMappingLine(trimmed, { throwOnMalformedQuotedKey: true });
+        if (childHeader !== null && childHeader.key === slug) {
+          if (skipping) buffered = [];
+          skipping = true;
+          removed = true;
+          continue;
+        }
+        if (skipping) {
+          endSkipAndFlush();
+        }
       }
     }
 
@@ -1045,11 +1212,30 @@ function upsertYamlConfig(existingRaw, kind, slug, name, url) {
     return [`${rootKey}:`, ...yamlEntryLinesForKind(kind, slug, name, url, '  '), ''].join('\n');
   }
   const { lines: cleanLines } = removeYamlSectionEntry(existingRaw, slug, rootKey);
-  const extIdx = cleanLines.findIndex((line) => splitYamlTopLevelHeader(line)?.key === rootKey);
+  const { docEndIdx } = analyzeYamlDocumentBounds(cleanLines);
+  const extMatches = [];
+  for (let i = 0; i < cleanLines.length; i += 1) {
+    if (splitYamlTopLevelHeader(cleanLines[i])?.key === rootKey) {
+      extMatches.push(i);
+    }
+  }
+  if (extMatches.length > 1) {
+    throw new Error(`Duplicate top-level YAML key: ${rootKey}`);
+  }
+  const extIdx = extMatches.length === 1 ? extMatches[0] : -1;
   if (extIdx === -1) {
     const out = [...cleanLines];
-    if (out.length > 0 && out[out.length - 1] !== '') out.push('');
-    out.push(`${rootKey}:`, ...yamlEntryLinesForKind(kind, slug, name, url, '  '));
+    if (docEndIdx !== -1) {
+      const insert = [];
+      if (docEndIdx > 0 && out[docEndIdx - 1] !== '' && !isYamlDocStart(out[docEndIdx - 1])) {
+        insert.push('');
+      }
+      insert.push(`${rootKey}:`, ...yamlEntryLinesForKind(kind, slug, name, url, '  '));
+      out.splice(docEndIdx, 0, ...insert);
+    } else {
+      if (out.length > 0 && out[out.length - 1] !== '') out.push('');
+      out.push(`${rootKey}:`, ...yamlEntryLinesForKind(kind, slug, name, url, '  '));
+    }
     return `${out.join('\n').trimEnd()}\n`;
   }
 
