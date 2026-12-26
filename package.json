@@ -18,6 +18,10 @@
     "./connect": {
       "types": "./connect/index.d.ts",
       "default": "./connect/index.mjs"
+    },
+    "./pack": {
+      "types": "./pack/index.d.ts",
+      "default": "./pack/index.mjs"
     }
   },
   "files": [
@@ -30,6 +34,11 @@
     "connect/index.mjs",
     "connect/index.d.ts",
     "connect/writer.mjs",
+    "pack/index.mjs",
+    "pack/index.d.ts",
+    "pack/zip.mjs",
+    "pack/manifests.mjs",
+    "pack/cli.mjs",
     "LICENSE",
     "README.md",
     "SECURITY.md",
@@ -46,7 +55,7 @@
   "scripts": {
     "check:dashes": "node tools/check-dashes.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"registry/*.test.mjs\" \"connect/*.test.mjs\""
+    "test": "node --test \"registry/*.test.mjs\" \"connect/*.test.mjs\" \"pack/*.test.mjs\""
   },
   "devDependencies": {
     "typescript": "6.0.3"

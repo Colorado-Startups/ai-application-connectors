@@ -27,6 +27,23 @@ import {
   type WritableConfigFormat,
 } from '@colorado-startups/ai-application-connectors/connect';
 
+import {
+  buildClaudeDirectorySubmission,
+  buildDirectoryPackage,
+  buildM365Bundle,
+  buildMcpbBundle,
+  buildOpenAiAppsManifest,
+  buildOpenAiPluginBundle,
+  buildServerJson,
+  buildZip,
+  crc32,
+  normalizeZipPath,
+  parsePackCli,
+  runPackCli,
+  type DirectoryPackage,
+  type PackToolDefinition,
+} from '@colorado-startups/ai-application-connectors/pack';
+
 const firstClient: AiClientEntry | undefined = AI_CLIENTS[0];
 const firstProvider: OAuthProviderEntry | undefined = OAUTH_PROVIDERS[0];
 
@@ -55,3 +72,23 @@ const connectFormat: WritableConfigFormat = 'json';
 void connectFormat;
 void writeClientConfig;
 void removeClientConfig;
+const toolCheck: PackToolDefinition = {
+  name: 'demo_tool',
+  description: 'Demo read-only tool.',
+  inputSchema: { type: 'object' },
+  annotations: { title: 'Demo Tool', readOnlyHint: true },
+};
+void toolCheck;
+void buildClaudeDirectorySubmission;
+void buildDirectoryPackage;
+void buildM365Bundle;
+void buildMcpbBundle;
+void buildOpenAiAppsManifest;
+void buildOpenAiPluginBundle;
+void buildServerJson;
+void buildZip;
+void crc32;
+void normalizeZipPath;
+void parsePackCli;
+void runPackCli;
+type _DirPkgCheck = DirectoryPackage;
