@@ -499,3 +499,37 @@ test('pack builders reject unsafe manifest ids and traversal paths', () => {
   assert.equal(okM365.manifestJson.icons.color, 'icons/color.png');
   assert.equal(okM365.manifestJson.icons.outline, 'outline.png');
 });
+
+test('buildDirectoryPackage resolves clientIds aliases, deduplicates, and rejects PRC/unknown IDs', () => {
+  const base = {
+    slug: 'demo-app',
+    name: 'io.github.example/demo',
+    title: 'Demo App',
+    description: 'Unified directory bundle.',
+    version: '1.0.0',
+    websiteUrl: 'https://demo.example.org',
+    privacyPolicyUrl: 'https://demo.example.org/privacy',
+    termsOfServiceUrl: 'https://demo.example.org/terms',
+    repository: { url: 'https://github.com/example/demo' },
+    remotes: [{ url: 'https://demo.example.org/mcp' }],
+    mcpUrl: 'https://demo.example.org/mcp',
+    tools: sampleTools(),
+  };
+
+  const aliased = buildDirectoryPackage({ ...base, clientIds: ['gemini', 'codex'] });
+  assert.deepEqual(Object.keys(aliased.clientConfigs), ['antigravity', 'openai']);
+
+  const deduped = buildDirectoryPackage({ ...base, clientIds: ['gemini', 'antigravity', 'agy', 'codex', 'openai'] });
+  assert.deepEqual(Object.keys(deduped.clientConfigs), ['antigravity', 'openai']);
+
+  const empty = buildDirectoryPackage({ ...base, clientIds: [] });
+  assert.equal(Object.keys(empty.clientConfigs).length, 20);
+
+  assert.throws(() => buildDirectoryPackage({ ...base, clientIds: ['deepseek'] }), (err) => (
+    err instanceof TypeError && /China-hosted/.test(err.message)
+  ));
+  assert.throws(() => buildDirectoryPackage({ ...base, clientIds: ['nonexistent'] }), (err) => (
+    err instanceof TypeError && /Unknown AI client ID/.test(err.message)
+  ));
+  assert.throws(() => buildDirectoryPackage({ ...base, clientIds: 'gemini' }), TypeError);
+});
