@@ -73,8 +73,8 @@ const recipe = renderClientRecipe(hermes, {
 | --- | --- | --- | --- |
 | `AAC-1` | `P0` | Canonical 20-AI-app registry and 15 OAuth/OIDC metadata | Done ([#1](https://github.com/Colorado-Startups/ai-application-connectors/pull/1)) |
 | `AAC-2` | `P0` | Atomic `0600` JSONC/TOML/YAML local MCP config writers with `.bak` backups | Done ([#4](https://github.com/Colorado-Startups/ai-application-connectors/pull/4)) |
-| `AAC-3` | `P1` | Zero-dep ZIP builder and multi-directory MCP packagers | Done ([#6](https://github.com/Colorado-Startups/ai-application-connectors/pull/6)) |
-| `AAC-4` | `P0` | Re-export `ai-application-connectors` via `character-kit` facade | Todo |
+| `AAC-3` | `P1` | Zero-dep ZIP builder and multi-directory MCP packagers | Done ([#6](https://github.com/Colorado-Startups/ai-application-connectors/pull/6), [#23](https://github.com/Colorado-Startups/ai-application-connectors/pull/23)) |
+| `AAC-4` | `P0` | Re-export `ai-application-connectors` via `character-kit` facade | Done ([character-kit#116](https://github.com/Colorado-Startups/character-kit/pull/116)) |
 | `AAC-5` | `P0` | Package release readiness, CLI `bin` entrypoints, and trusted npm publish | Done ([#22](https://github.com/Colorado-Startups/ai-application-connectors/pull/22)) |
 | `AAC-6` | `P1` | Adopt `ai-application-connectors` in `post-quantum-encrypted-logins` | Todo |
 | `AAC-7` | `P1` | Retire duplicated client lists and packagers across Hero Agent fleet | Todo |
