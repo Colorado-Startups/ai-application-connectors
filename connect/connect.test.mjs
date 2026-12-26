@@ -693,3 +693,143 @@ test('TOML writer handles escaped quoted headers, dotted keys, and inline tables
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('YAML writer handles quoted keys, document boundaries, and rejects multi-document files', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-yaml-'));
+  try {
+    // 1. Double-quoted and single-quoted top-level keys match without duplicating sections.
+    for (const [label, clientId, rootKey, quotedKey] of [
+      ['double-ext', 'goose', 'extensions', '"extensions"'],
+      ['single-ext', 'goose', 'extensions', "'extensions'"],
+      ['double-mcp', 'hermes', 'mcp_servers', '"mcp_servers"'],
+    ]) {
+      const target = path.join(dir, `${label}.yaml`);
+      fs.writeFileSync(target, `${quotedKey}:\n  keep: {}\n  "demo-mcp":\n    enabled: false\n`);
+      writeClientConfig({
+        filePath: target,
+        clientId,
+        slug: 'demo-mcp',
+        name: 'Demo MCP',
+        mcpUrl: 'https://demo.example.org/mcp',
+      });
+      const afterUpsert = fs.readFileSync(target, 'utf8');
+      assert.equal(afterUpsert.match(new RegExp(`^["']?${rootKey}["']?:`, 'gm'))?.length, 1);
+      assert.equal(afterUpsert.includes('enabled: false'), false);
+      assert.ok(afterUpsert.includes('keep: {}'));
+      assert.ok(afterUpsert.includes('demo-mcp:'));
+
+      const rm = removeClientConfig({ filePath: target, slug: 'demo-mcp', clientId });
+      assert.equal(rm.changed, true);
+      const afterRm = fs.readFileSync(target, 'utf8');
+      assert.equal(afterRm.includes('demo-mcp'), false);
+      assert.ok(afterRm.includes('keep: {}'));
+    }
+
+    // 2. Quoted child keys (single, double, escaped double) match; literal single-quoted escape stays untouched.
+    const childKeysPath = path.join(dir, 'child-keys.yaml');
+    fs.writeFileSync(
+      childKeysPath,
+      [
+        'extensions:',
+        "  'demo-mcp':",
+        '    enabled: false',
+        '  "d\\u0065mo-mcp":',
+        '    uri: "https://old-escaped.example.org/mcp"',
+        "  'd\\u0065mo-mcp':",
+        '    uri: "https://literal.example.org/mcp"',
+        '  keep: {}',
+        '',
+      ].join('\n'),
+    );
+    writeClientConfig({
+      filePath: childKeysPath,
+      clientId: 'goose',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const afterChildUpsert = fs.readFileSync(childKeysPath, 'utf8');
+    assert.equal(afterChildUpsert.includes('enabled: false'), false);
+    assert.equal(afterChildUpsert.includes('old-escaped.example.org'), false);
+    assert.ok(afterChildUpsert.includes("'d\\u0065mo-mcp':"));
+    assert.ok(afterChildUpsert.includes('literal.example.org'));
+    assert.ok(afterChildUpsert.includes('keep: {}'));
+    assert.equal(afterChildUpsert.match(/# ai-application-connectors:begin demo-mcp/g)?.length, 1);
+
+    // 3. Single document ending with ... inserts and removes BEFORE ...
+    const docEndPath = path.join(dir, 'doc-end.yaml');
+    fs.writeFileSync(docEndPath, 'extensions:\n  keep: {}\n...\n');
+    writeClientConfig({
+      filePath: docEndPath,
+      clientId: 'goose',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const afterDocEndUpsert = fs.readFileSync(docEndPath, 'utf8');
+    const demoIdx = afterDocEndUpsert.indexOf('# ai-application-connectors:begin demo-mcp');
+    const endIdx = afterDocEndUpsert.indexOf('\n...');
+    assert.ok(demoIdx > 0 && endIdx > demoIdx, 'entry must be inserted before ...');
+
+    const docEndRm = removeClientConfig({ filePath: docEndPath, slug: 'demo-mcp', clientId: 'goose' });
+    assert.equal(docEndRm.changed, true);
+    const afterDocEndRm = fs.readFileSync(docEndPath, 'utf8');
+    assert.equal(afterDocEndRm.includes('demo-mcp'), false);
+    assert.ok(afterDocEndRm.includes('keep: {}'));
+    assert.ok(afterDocEndRm.trimEnd().endsWith('...'));
+
+    // 4. Single document with --- and ... without extensions: inserts extensions: BEFORE ...
+    const docNoSectionPath = path.join(dir, 'doc-no-section.yaml');
+    fs.writeFileSync(docNoSectionPath, '---\nprovider: openai\n...\n');
+    writeClientConfig({
+      filePath: docNoSectionPath,
+      clientId: 'goose',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const afterNoSec = fs.readFileSync(docNoSectionPath, 'utf8');
+    const extIdx = afterNoSec.indexOf('extensions:');
+    const endNoSecIdx = afterNoSec.indexOf('\n...');
+    assert.ok(extIdx > 0 && endNoSecIdx > extIdx, 'extensions: must be inserted before ...');
+    assert.ok(afterNoSec.startsWith('---\nprovider: openai\n'));
+
+    // 5. Multi-document YAML files throw on both upsert and remove without modifying disk.
+    for (const [name, raw] of [
+      ['multi-start', '---\na: 1\n---\nb: 2\n'],
+      ['mid-start', 'a: 1\n---\nb: 2\n'],
+      ['after-end', 'extensions:\n  keep: {}\n...\nextensions:\n  other: {}\n'],
+    ]) {
+      const target = path.join(dir, `${name}.yaml`);
+      fs.writeFileSync(target, raw);
+      assert.throws(
+        () => writeClientConfig({
+          filePath: target,
+          clientId: 'goose',
+          slug: 'demo-mcp',
+          name: 'Demo MCP',
+          mcpUrl: 'https://demo.example.org/mcp',
+        }),
+        /Unsupported multi-document YAML file/,
+      );
+      assert.equal(fs.readFileSync(target, 'utf8'), raw);
+      assert.throws(
+        () => removeClientConfig({ filePath: target, slug: 'demo-mcp', clientId: 'goose' }),
+        /Unsupported multi-document YAML file/,
+      );
+      assert.equal(fs.readFileSync(target, 'utf8'), raw);
+    }
+
+    // 6. Unclosed marker before ... throws without modifying disk.
+    const unclosedEndPath = path.join(dir, 'unclosed-end.yaml');
+    const unclosedEndRaw = 'extensions:\n  # ai-application-connectors:begin demo-mcp\n  demo-mcp:\n    enabled: true\n...\n';
+    fs.writeFileSync(unclosedEndPath, unclosedEndRaw);
+    assert.throws(
+      () => removeClientConfig({ filePath: unclosedEndPath, slug: 'demo-mcp', clientId: 'goose' }),
+      /Unclosed YAML connector marker/,
+    );
+    assert.equal(fs.readFileSync(unclosedEndPath, 'utf8'), unclosedEndRaw);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
