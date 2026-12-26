@@ -2,7 +2,7 @@
 // Generators and safety validators for server.json, .mcpb, OpenAI Agent Plugin ZIPs,
 // M365 Copilot v1.24/v1.4/v2.4 packages, Claude directory submissions, and multi-directory bundles.
 
-import { AI_CLIENTS, isBlockedPrcHost, PRC_BLOCKED_DOMAINS, renderClientRecipe } from '../registry/index.mjs';
+import { AI_CLIENTS, filterClientsForApp, isBlockedPrcHost, PRC_BLOCKED_DOMAINS, renderClientRecipe } from '../registry/index.mjs';
 import { buildZip } from './zip.mjs';
 
 export { isBlockedPrcHost, PRC_BLOCKED_DOMAINS };
@@ -686,13 +686,15 @@ export function buildDirectoryPackage(config) {
   const mcpUrl = assertSafePublicUrl(config.mcpUrl, 'mcpUrl').toString();
   const serverJson = buildServerJson(config.serverJson || config);
   const tools = validateToolAnnotations(config.tools);
-  const clientIds = Array.isArray(config.clientIds) && config.clientIds.length > 0
-    ? new Set(config.clientIds)
-    : null;
+  if (config.clientIds !== undefined && !Array.isArray(config.clientIds)) {
+    throw new TypeError('clientIds must be an array of client IDs');
+  }
+  const selectedClients = Array.isArray(config.clientIds) && config.clientIds.length > 0
+    ? filterClientsForApp(config.clientIds)
+    : AI_CLIENTS;
 
   const clientConfigs = {};
-  for (const client of AI_CLIENTS) {
-    if (clientIds && !clientIds.has(client.id)) continue;
+  for (const client of selectedClients) {
     const recipe = renderClientRecipe(client, {
       slug,
       name,
