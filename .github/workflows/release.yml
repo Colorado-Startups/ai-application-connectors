@@ -49,7 +49,7 @@ jobs:
       - name: Install devDependencies and run release checks
         run: |
           set -euo pipefail
-          npm ci
+          npm ci --ignore-scripts
           npm run check:dashes
           npm run typecheck
           npm test
@@ -93,8 +93,8 @@ jobs:
           VERSION="${TAG_NAME#v}"
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           awk -v ver="$VERSION" '
-            $0 ~ "^## \\[" ver "\\]" { flag = 1; next }
-            flag && $0 ~ "^## \\[" { exit }
+            index($0, "## [" ver "]") == 1 { flag = 1; next }
+            flag && index($0, "## [") == 1 { exit }
             flag { print }
           ' CHANGELOG.md > "$NOTES_FILE"
           ARGS=("$TAG_NAME" --title "$TAG_NAME")
