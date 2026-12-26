@@ -1,0 +1,26 @@
+# ai-application-connectors
+
+> Open-source Apache-2.0 package (`@colorado-startups/ai-application-connectors`) providing the canonical registry of 20 non-PRC AI desktop and CLI applications, 15 OAuth 2.0 / OIDC provider capability mappings, and portable MCP config recipe rendering.
+
+## Core Facts
+
+- **Zero runtime dependencies** and **zero `node:*` imports** in `index.mjs` and `registry/index.mjs` (compatible with Node >=24, Cloudflare Workers `workerd`, and WebKit/browsers without `structuredClone`).
+- **20 unique AI client IDs** ordered open-source and open-weight first: `hermes`, `goose`, `openclaw`, `openhands`, `opencode`, `jan`, `anythingllm`, `ollama`, `zed`, `lmstudio`, `boodlebox`, `claude`, `antigravity`, `openai`, `m365-copilot`, `grok`, `devin`, `github-copilot`, `cursor`, `windsurf`.
+- **Alias deduplication**: `gemini`, `gemini-cli`, `agy` resolve to `antigravity`; `anythingllm-desktop` resolves to `anythingllm`; `claude-desktop`, `claude-code`, `cowork` resolve to `claude`; `chatgpt`, `codex` resolve to `openai`; `copilot` resolves to `m365-copilot`; `vscode`, `copilot-vscode` resolve to `github-copilot`.
+- **15 OAuth/OIDC provider capability mappings** (`registry/oauth-providers.json`): `featured` (`huggingface`, `apple`, `github`), `ai-app` (`claude`, `chatgpt`, `google`, `microsoft`, `x`), `community` (`civitai`, `discord`, `gitlab`, `kaggle`, `linkedin`, `slack`, `orcid`). Zero client IDs or secrets.
+- **Egress guardrails**: Preserves 23 `PRC_BLOCKED_DOMAINS`, `PRC_EXCLUDED_TOKENS`, `isBlockedPrcHost()`, and `isAllowedAiClient()`.
+
+## Exports
+
+- `.` -> `index.mjs` / `index.d.ts` (re-exports `./registry`)
+- `./registry` -> `registry/index.mjs` / `registry/index.d.ts`
+- `./registry/ai-clients.json`
+- `./registry/oauth-providers.json`
+
+## Documentation
+
+- [README.md](https://github.com/Colorado-Startups/ai-application-connectors/blob/main/README.md)
+- [SECURITY.md](https://github.com/Colorado-Startups/ai-application-connectors/blob/main/SECURITY.md)
+- [THREAT-MODEL.md](https://github.com/Colorado-Startups/ai-application-connectors/blob/main/THREAT-MODEL.md)
+- [AGENTS.md](https://github.com/Colorado-Startups/ai-application-connectors/blob/main/AGENTS.md)
+- [Board #56](https://github.com/orgs/Colorado-Startups/projects/56)
