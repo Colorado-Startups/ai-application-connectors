@@ -7,7 +7,7 @@ flowchart LR
   R["registry/ai-clients.json<br/>20 non-PRC AI apps"] --> API["Pure ESM API<br/>Zero node:* imports"]
   O["registry/oauth-providers.json<br/>15 OAuth/OIDC providers"] --> API
   API --> CK["character-kit (AAC-4)"]
-  API --> PQ["post-quantum-encrypted-logins"]
+  API --> PQ["post-quantum-encrypted-logins (AAC-6)"]
   API --> WEB["MCP builders & directories"]
 ```
 
@@ -76,7 +76,7 @@ const recipe = renderClientRecipe(hermes, {
 | `AAC-3` | `P1` | Zero-dep ZIP builder and multi-directory MCP packagers | Done ([#6](https://github.com/Colorado-Startups/ai-application-connectors/pull/6), [#23](https://github.com/Colorado-Startups/ai-application-connectors/pull/23)) |
 | `AAC-4` | `P0` | Re-export `ai-application-connectors` via `character-kit` facade | Done ([character-kit#116](https://github.com/Colorado-Startups/character-kit/pull/116)) |
 | `AAC-5` | `P0` | Package release readiness, CLI `bin` entrypoints, and trusted npm publish | Done ([#22](https://github.com/Colorado-Startups/ai-application-connectors/pull/22)) |
-| `AAC-6` | `P1` | Adopt `ai-application-connectors` in `post-quantum-encrypted-logins` | Todo |
+| `AAC-6` | `P1` | Adopt `ai-application-connectors` in `post-quantum-encrypted-logins` | Done ([post-quantum-encrypted-logins#48](https://github.com/Colorado-Startups/post-quantum-encrypted-logins/pull/48)) |
 | `AAC-7` | `P1` | Retire duplicated client lists and packagers across Hero Agent fleet | Todo |
 | `AAC-8` | `P1` | Sync `coloradostartups.org/connect` registry from `ai-application-connectors` | Todo |
 | `AAC-9` | `P1` | Add cross-platform OS config path resolution and installed client detection | Todo |
