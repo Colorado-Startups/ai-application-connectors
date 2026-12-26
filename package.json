@@ -4,6 +4,12 @@
   "description": "Open-source registry of 20 non-PRC AI desktop and CLI applications, 15 OAuth/OIDC auth-capability mappings, atomic 0600 MCP config writers, and multi-directory packagers.",
   "license": "Apache-2.0",
   "type": "module",
+  "bin": {
+    "ai-connectors-pack": "pack/cli.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "exports": {
     ".": {
       "types": "./index.d.ts",
@@ -40,6 +46,7 @@
     "pack/manifests.mjs",
     "pack/cli.mjs",
     "LICENSE",
+    "CHANGELOG.md",
     "README.md",
     "SECURITY.md",
     "THREAT-MODEL.md",
@@ -55,7 +62,8 @@
   "scripts": {
     "check:dashes": "node tools/check-dashes.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"registry/*.test.mjs\" \"connect/*.test.mjs\" \"pack/*.test.mjs\""
+    "test": "node --test \"registry/*.test.mjs\" \"connect/*.test.mjs\" \"pack/*.test.mjs\"",
+    "check:pack": "node tools/check-pack.mjs"
   },
   "devDependencies": {
     "typescript": "6.0.3"

@@ -20,3 +20,4 @@ Do not open a public issue for a security vulnerability. A maintainer will respo
 | Deep immutability | Exported registry arrays and objects are recursively frozen at module load |
 | Fork PR isolation | `pull_request` trigger only; no secrets exposed to forks |
 | Secret scanning | CI `secret-scan` runs pinned `gitleaks 8.30.1` with SHA-256 verification and `--self-test` |
+| Trusted npm publishing & tarball allowlist | `tools/check-pack.mjs` (`npm run check:pack`) enforces the exact `package.json` `files` allowlist with zero test/tool leaks; `.github/workflows/release.yml` uses tag-triggered OIDC trusted publishing (`id-token: write`, `--provenance`, pinned action SHAs, `persist-credentials: false`, version-tag verification, zero stored npm tokens) with a separate least-privilege `github-release` job |

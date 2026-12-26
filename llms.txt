@@ -18,10 +18,12 @@
 - `./registry/oauth-providers.json`
 - `./connect` -> `connect/index.mjs` / `connect/index.d.ts` (Node-only `node:fs`/`node:crypto`/`node:path` atomic `0600` JSONC/TOML/YAML MCP config writer with symlink refusal and `.bak` backups)
 - `./pack` -> `pack/index.mjs` / `pack/index.d.ts` (Node-only `node:zlib`/`node:fs`/`node:path` deterministic ZIP builder, `crc32`, `server.json`, `.mcpb`, OpenAI Plugin ZIP, M365 Copilot `v1.24`/`v1.4`/`v2.4`, Claude Directory, and `--directory-bundle` CLI)
+- `bin`: `ai-connectors-pack` -> `pack/cli.mjs` (executable `#!/usr/bin/env node`, symlink-safe direct-invocation guard)
 
 ## Documentation
 
 - [README.md](https://github.com/Colorado-Startups/ai-application-connectors/blob/main/README.md)
+- [CHANGELOG.md](https://github.com/Colorado-Startups/ai-application-connectors/blob/main/CHANGELOG.md)
 - [SECURITY.md](https://github.com/Colorado-Startups/ai-application-connectors/blob/main/SECURITY.md)
 - [THREAT-MODEL.md](https://github.com/Colorado-Startups/ai-application-connectors/blob/main/THREAT-MODEL.md)
 - [AGENTS.md](https://github.com/Colorado-Startups/ai-application-connectors/blob/main/AGENTS.md)

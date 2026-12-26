@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 import {
   assertSafePublicUrl,
@@ -532,4 +533,41 @@ test('buildDirectoryPackage resolves clientIds aliases, deduplicates, and reject
     err instanceof TypeError && /Unknown AI client ID/.test(err.message)
   ));
   assert.throws(() => buildDirectoryPackage({ ...base, clientIds: 'gemini' }), TypeError);
+});
+
+test('pack/cli.mjs executes directly through a symlink like npm .bin', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'aac-cli-symlink-'));
+  try {
+    const cliTarget = fileURLToPath(new URL('./cli.mjs', import.meta.url));
+    const symlinkPath = join(dir, 'ai-connectors-pack');
+    symlinkSync(cliTarget, symlinkPath);
+
+    const cfgPath = join(dir, 'pack.json');
+    const outDir = join(dir, 'out');
+    writeFileSync(cfgPath, JSON.stringify({
+      slug: 'symlink-demo',
+      name: 'io.github.example/symlink-demo',
+      title: 'Symlink Demo',
+      description: 'Tests symlinked bin execution.',
+      version: '1.0.0',
+      websiteUrl: 'https://demo.example.org',
+      repository: { url: 'https://github.com/example/symlink-demo' },
+      remotes: [{ url: 'https://demo.example.org/mcp' }],
+    }), 'utf8');
+
+    const stdout = execFileSync(symlinkPath, ['--config', cfgPath, '--out', outDir, '--server-json'], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    const result = JSON.parse(stdout);
+    assert.equal(result.written.length, 1);
+    const serverJson = JSON.parse(readFileSync(join(outDir, 'server.json'), 'utf8'));
+    assert.equal(serverJson.name, 'io.github.example/symlink-demo');
+
+    const missingArgs = spawnSync(symlinkPath, [], { cwd: dir, encoding: 'utf8' });
+    assert.equal(missingArgs.status, 2);
+    assert.match(missingArgs.stderr, /--config/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

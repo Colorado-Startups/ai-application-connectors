@@ -1,9 +1,10 @@
+#!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
 // CLI entrypoint for generating server.json, .mcpb, --openai-zip, --m365, and --directory-bundle packages.
 
 import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   assertSafePublicUrl,
   buildDirectoryPackage,
@@ -158,7 +159,16 @@ export function runPackCli(argv, cwd = process.cwd()) {
   return { outDir, written };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+function isDirectCliInvocation() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return import.meta.url === pathToFileURL(process.argv[1]).href;
+  }
+}
+
+if (isDirectCliInvocation()) {
   try {
     const result = runPackCli(process.argv.slice(2));
     if (!process.argv.includes('--quiet')) {

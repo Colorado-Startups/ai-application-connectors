@@ -20,6 +20,7 @@
 | Runtime mutation poisoning shared registries | Module exports are cloned and deeply frozen via `deepFreeze()` before export |
 | Duplicate alias or broken OAuth provider reference | `validateRegistry()` rejects duplicate IDs, alias collisions, and unknown `recommendedOAuthProvider` / `fallbackOAuthProviders` entries |
 | Secret leakage into public Git history | `registry/oauth-providers.json` holds public URLs and protocol flags only; CI runs SHA-256-verified `gitleaks 8.30.1` on every PR and push |
+| Tarball leakage or publish-token theft (`AAC-5`) | `tools/check-pack.mjs` (`npm run check:pack`) fails if any non-allowlisted, test, tool, or workflow file enters the tarball; `.github/workflows/release.yml` publishes via keyless GitHub OIDC (`id-token: write`, `--provenance`, no `NPM_TOKEN` secret), verifies the tag matches `package.json`, pins action SHAs, and isolates GitHub Release creation to a separate `contents: write` job |
 
 ## Residual Risks
 
