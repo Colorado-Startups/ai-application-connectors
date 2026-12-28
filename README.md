@@ -91,7 +91,7 @@ const recipe = renderClientRecipe(hermes, {
 | `AAC-5` | `P0` | Package release readiness, CLI `bin` entrypoints, and trusted npm publish | Done ([#22](https://github.com/Colorado-Startups/ai-application-connectors/pull/22)) |
 | `AAC-6` | `P1` | Adopt `ai-application-connectors` in `post-quantum-encrypted-logins` | Done ([post-quantum-encrypted-logins#48](https://github.com/Colorado-Startups/post-quantum-encrypted-logins/pull/48)) |
 | `AAC-7` | `P1` | Retire duplicated client lists and packagers across Hero Agent fleet | Todo |
-| `AAC-8` | `P0` | Sync 23-app registry, publish npm & wire `coloradostartups.org/connect` parity | In Progress (23-app registry synced; awaiting npm publish + website parity) |
+| `AAC-8` | `P0` | Sync 23-app registry, publish npm & wire `coloradostartups.org/connect` parity | Done (v0.1.0 live on npm, [post-quantum-encrypted-logins#58](https://github.com/Colorado-Startups/post-quantum-encrypted-logins/pull/58), [website#652](https://github.com/Colorado-Startups/website/pull/652)) |
 | `AAC-9` | `P1` | Add cross-platform OS config path resolution and installed client detection | Todo |
 | `AAC-10` | `P1` | Add stdio transport writes, dry-run diffs, and universal `connect` CLI | Todo |
 | `AAC-11` | `P2` | Add Cloudflare `workerd` and Node 24/26 portability verification to CI | Todo |
