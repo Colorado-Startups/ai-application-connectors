@@ -11,8 +11,15 @@ import {
   CHECKED_AT,
   CLIENT_TIERS,
   DEFAULT_AI_CONNECTOR_SCOPES,
+  FEATURED_CLIENT_IDS,
+  FEATURED_CLOSED_CLIENT_IDS,
+  FEATURED_CLOSED_CLIENTS,
+  FEATURED_GROUPS,
+  FEATURED_OPEN_CLIENT_IDS,
+  FEATURED_OPEN_CLIENTS,
   filterClientsForApp,
   getClient,
+  getFeaturedClients,
   getOAuthProvider,
   groupClientsByTier,
   groupOAuthProvidersByTier,
@@ -45,25 +52,87 @@ test('root index.mjs re-exports registry API cleanly and has zero node:* imports
   }
 });
 
-test('registry/ai-clients.json validates with 20 unique non-PRC open-weight-first entries and boodlebox', () => {
+test('registry/ai-clients.json validates with 23 unique non-PRC open-weight-first entries and locked Top 7 metadata', () => {
   const summary = validateRegistry();
-  assert.equal(summary.count, 20);
+  assert.equal(summary.count, 23);
   assert.equal(summary.oauthProviderCount, 15);
-  assert.equal(summary.checkedAt, '2026-12-25');
-  assert.equal(REGISTRY_VERSION, '1.0.0');
-  assert.equal(CHECKED_AT, '2026-12-25');
-  assert.equal(AI_CLIENTS.length, 20);
-  assert.equal(new Set(AI_CLIENT_IDS).size, 20);
-  assert.equal(AI_CLIENTS[0]?.id, 'hermes');
+  assert.equal(summary.featuredOpenCount, 7);
+  assert.equal(summary.featuredClosedCount, 7);
+  assert.equal(summary.checkedAt, '2026-12-27');
+  assert.equal(REGISTRY_VERSION, '1.1.0');
+  assert.equal(CHECKED_AT, '2026-12-27');
+  assert.equal(AI_CLIENTS.length, 23);
+  assert.equal(new Set(AI_CLIENT_IDS).size, 23);
+  assert.deepEqual(AI_CLIENT_IDS, [
+    'hermes',
+    'goose',
+    'openclaw',
+    'openhands',
+    'opencode',
+    'mistral-vibe',
+    'kilo',
+    'cline',
+    'jan',
+    'zed',
+    'anythingllm',
+    'ollama',
+    'lmstudio',
+    'boodlebox',
+    'claude',
+    'gemini',
+    'antigravity',
+    'openai',
+    'grok',
+    'devin',
+    'github-copilot',
+    'm365-copilot',
+    'kiro',
+  ]);
+  assert.equal(AI_CLIENTS.slice(0, 13).every((c) => c.localOpenWeight === true), true);
+  assert.equal(AI_CLIENTS.slice(13).every((c) => c.localOpenWeight === false), true);
   assert.deepEqual(AI_CLIENT_AUTH_MODES, ['oauth21_dcr', 'pairing_code']);
   assert.deepEqual(DEFAULT_AI_CONNECTOR_SCOPES, ['mcp:read', 'mcp:tools']);
 
   const groups = groupClientsByTier();
   assert.deepEqual(Object.keys(groups), [...CLIENT_TIERS]);
-  assert.equal(groups['oss-team'].length, 5);
+  assert.equal(groups['oss-team'].length, 8);
   assert.equal(groups['oss-local'].length, 3);
-  assert.equal(groups.everyday.length, 6);
-  assert.equal(groups.ide.length, 6);
+  assert.equal(groups.everyday.length, 7);
+  assert.equal(groups.ide.length, 5);
+
+  assert.deepEqual(FEATURED_GROUPS, ['open', 'closed']);
+  assert.deepEqual(FEATURED_OPEN_CLIENT_IDS, [
+    'hermes',
+    'openclaw',
+    'opencode',
+    'openhands',
+    'anythingllm',
+    'goose',
+    'zed',
+  ]);
+  assert.deepEqual(FEATURED_CLOSED_CLIENT_IDS, [
+    'devin',
+    'openai',
+    'gemini',
+    'claude',
+    'm365-copilot',
+    'grok',
+    'boodlebox',
+  ]);
+  assert.deepEqual(FEATURED_CLIENT_IDS, [...FEATURED_OPEN_CLIENT_IDS, ...FEATURED_CLOSED_CLIENT_IDS]);
+  assert.deepEqual(FEATURED_OPEN_CLIENTS.map((c) => c.id), [...FEATURED_OPEN_CLIENT_IDS]);
+  assert.deepEqual(FEATURED_CLOSED_CLIENTS.map((c) => c.id), [...FEATURED_CLOSED_CLIENT_IDS]);
+  assert.equal(Object.isFrozen(FEATURED_OPEN_CLIENT_IDS), true);
+  assert.equal(Object.isFrozen(FEATURED_CLOSED_CLIENT_IDS), true);
+  assert.equal(Object.isFrozen(FEATURED_OPEN_CLIENTS), true);
+  assert.equal(Object.isFrozen(FEATURED_CLOSED_CLIENTS), true);
+
+  const featured = getFeaturedClients();
+  assert.deepEqual(featured.open.map((c) => c.id), [...FEATURED_OPEN_CLIENT_IDS]);
+  assert.deepEqual(featured.closed.map((c) => c.id), [...FEATURED_CLOSED_CLIENT_IDS]);
+  assert.deepEqual(featured.open.map((c) => c.featuredRank), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(featured.closed.map((c) => c.featuredRank), [1, 2, 3, 4, 5, 6, 7]);
+  assert.throws(() => getFeaturedClients('not-an-array'), TypeError);
 
   const boodlebox = getClient('boodlebox');
   assert.ok(boodlebox);
@@ -73,6 +142,8 @@ test('registry/ai-clients.json validates with 20 unique non-PRC open-weight-firs
   assert.equal(boodlebox.docUrl, 'https://boodlebox.ai/kb/how-to-connect-an-mcp-server');
 
   const openhands = getClient('openhands');
+  assert.equal(openhands?.configPath, '~/.openhands/mcp.json');
+  assert.equal(openhands?.configFormat, 'json');
   assert.equal(openhands?.remoteCliTemplate, 'openhands mcp add {slug} --transport http {url}');
 
   const zed = getClient('zed');
@@ -88,10 +159,24 @@ test('registry/ai-clients.json validates with 20 unique non-PRC open-weight-firs
   }
 });
 
-test('aliases eliminate double-counting across antigravity/gemini, anythingllm, claude, openai, and copilot', () => {
-  assert.equal(resolveClientId('gemini'), 'antigravity');
-  assert.equal(resolveClientId('gemini-cli'), 'antigravity');
+test('aliases resolve legacy cursor/windsurf and split Google/Microsoft vendors without double-counting', () => {
+  assert.equal(resolveClientId('gemini'), 'gemini');
+  assert.equal(resolveClientId('gemini-cli'), 'gemini');
+  assert.equal(resolveClientId('gemini-desktop'), 'gemini');
+  assert.equal(resolveClientId('windsurf'), 'antigravity');
   assert.equal(resolveClientId('agy'), 'antigravity');
+  assert.equal(resolveClientId('antigravity-cli'), 'antigravity');
+  assert.equal(resolveClientId('cursor'), 'grok');
+  assert.equal(resolveClientId('cursor-ide'), 'grok');
+  assert.equal(resolveClientId('grok-build'), 'grok');
+  assert.equal(resolveClientId('vibe'), 'mistral-vibe');
+  assert.equal(resolveClientId('mistral'), 'mistral-vibe');
+  assert.equal(resolveClientId('kilo-code'), 'kilo');
+  assert.equal(resolveClientId('kilocode'), 'kilo');
+  assert.equal(resolveClientId('cline-cli'), 'cline');
+  assert.equal(resolveClientId('kiro-cli'), 'kiro');
+  assert.equal(resolveClientId('wiqd'), 'm365-copilot');
+  assert.equal(resolveClientId('mcphost'), 'ollama');
   assert.equal(resolveClientId('anythingllm'), 'anythingllm');
   assert.equal(resolveClientId('anythingllm-desktop'), 'anythingllm');
   assert.equal(resolveClientId('claude-code'), 'claude');
@@ -100,12 +185,25 @@ test('aliases eliminate double-counting across antigravity/gemini, anythingllm, 
   assert.equal(resolveClientId('codex'), 'openai');
   assert.equal(resolveClientId('copilot'), 'm365-copilot');
   assert.equal(resolveClientId('vscode'), 'github-copilot');
-  assert.equal(resolveClientId('grok-build'), 'grok');
   assert.equal(resolveClientId('hermes-agent'), 'hermes');
   assert.equal(resolveClientId('agent-canvas'), 'openhands');
 
-  const deduped = filterClientsForApp(['gemini', 'antigravity', 'agy', 'anythingllm-desktop', 'anythingllm', 'codex', 'openai']);
-  assert.deepEqual(deduped.map((c) => c.id), ['antigravity', 'anythingllm', 'openai']);
+  const deduped = filterClientsForApp([
+    'gemini',
+    'gemini-cli',
+    'windsurf',
+    'antigravity',
+    'agy',
+    'cursor',
+    'grok',
+    'vibe',
+    'mistral-vibe',
+    'anythingllm-desktop',
+    'anythingllm',
+    'codex',
+    'openai',
+  ]);
+  assert.deepEqual(deduped.map((c) => c.id), ['gemini', 'antigravity', 'grok', 'mistral-vibe', 'anythingllm', 'openai']);
 
   assert.throws(() => filterClientsForApp([]), TypeError);
   assert.throws(() => filterClientsForApp(['deepseek']), /China-hosted/);
@@ -144,10 +242,14 @@ test('registry/oauth-providers.json validates 15 unique providers across feature
   }
 });
 
-test('validateRegistry rejects duplicate IDs, alias collisions, and unknown OAuth provider references', () => {
+test('validateRegistry rejects duplicate IDs, alias collisions, OAuth mismatches, and invalid featured metadata', () => {
   const cloneClients = () => JSON.parse(JSON.stringify({
     schemaVersion: REGISTRY_VERSION,
     checkedAt: CHECKED_AT,
+    featured: {
+      open: [...FEATURED_OPEN_CLIENT_IDS],
+      closed: [...FEATURED_CLOSED_CLIENT_IDS],
+    },
     clients: AI_CLIENTS,
   }));
 
@@ -166,6 +268,32 @@ test('validateRegistry rejects duplicate IDs, alias collisions, and unknown OAut
   const badFallback = cloneClients();
   badFallback.clients[0].fallbackOAuthProviders = ['unknown-idp'];
   assert.throws(() => validateRegistry(badFallback), /unknown fallbackOAuthProvider/);
+
+  const badUnpairedFeatured = cloneClients();
+  badUnpairedFeatured.clients[5].featuredGroup = 'open';
+  assert.throws(() => validateRegistry(badUnpairedFeatured), /both featuredGroup and featuredRank/);
+
+  const badOpenClosedMismatch = cloneClients();
+  badOpenClosedMismatch.clients[5].featuredGroup = 'closed';
+  badOpenClosedMismatch.clients[5].featuredRank = 8;
+  assert.throws(() => validateRegistry(badOpenClosedMismatch), /requires oss: false/);
+
+  const badDuplicateRank = cloneClients();
+  badDuplicateRank.clients[5].featuredGroup = 'open';
+  badDuplicateRank.clients[5].featuredRank = 1;
+  assert.throws(() => validateRegistry(badDuplicateRank), /Duplicate featuredRank/);
+
+  const badFeaturedOrder = cloneClients();
+  badFeaturedOrder.featured.open = [...FEATURED_OPEN_CLIENT_IDS].reverse();
+  assert.throws(() => validateRegistry(badFeaturedOrder), /Featured mismatch/);
+
+  const badFeaturedUnknown = cloneClients();
+  badFeaturedUnknown.featured.open[0] = 'nonexistent';
+  assert.throws(() => validateRegistry(badFeaturedUnknown), /unknown client id/);
+
+  const badFeaturedDup = cloneClients();
+  badFeaturedDup.featured.closed[0] = 'hermes';
+  assert.throws(() => validateRegistry(badFeaturedDup), /Duplicate featured client id/);
 });
 
 test('PRC_BLOCKED_DOMAINS preserves 23 blocked domains and blocks subdomains, .cn, and excluded tokens', () => {
@@ -211,6 +339,39 @@ test('renderClientRecipe renders JSON, TOML, YAML, deeplinks, and auth metadata 
   assert.equal(hermes.remoteCli, 'hermes mcp add demo --url https://demo.example.org/mcp --auth oauth');
   assert.ok(hermes.remoteConfig.includes('mcp_servers:\n  demo:\n    url: "https://demo.example.org/mcp"\n    auth: oauth'));
   assert.deepEqual(hermes.authModes, ['oauth21_dcr', 'pairing_code']);
+  assert.equal(hermes.featuredGroup, 'open');
+  assert.equal(hermes.featuredRank, 1);
+
+  const vibe = renderClientRecipe('mistral-vibe', cfg);
+  assert.equal(vibe.remoteCli, null);
+  assert.equal(vibe.featuredGroup, null);
+  assert.equal(vibe.featuredRank, null);
+  assert.equal(
+    vibe.remoteConfig,
+    '[[mcp_servers]]\nname = "demo"\ntransport = "streamable-http"\nurl = "https://demo.example.org/mcp"',
+  );
+  assert.equal(
+    vibe.stdioConfig,
+    '[[mcp_servers]]\nname = "demo"\ntransport = "stdio"\ncommand = "npx"\nargs = ["-y", "@example/demo-mcp"]',
+  );
+
+  const kilo = renderClientRecipe('kilo', cfg);
+  assert.equal(kilo.remoteCli, 'kilo mcp add demo --url https://demo.example.org/mcp');
+  assert.deepEqual(JSON.parse(kilo.remoteConfig), { mcp: { demo: { type: 'remote', url: cfg.mcpUrl } } });
+
+  const cline = renderClientRecipe('cline', cfg);
+  assert.equal(cline.remoteCli, 'cline mcp add --transport http demo https://demo.example.org/mcp');
+  assert.deepEqual(JSON.parse(cline.remoteConfig), { mcpServers: { demo: { url: cfg.mcpUrl } } });
+
+  const gemini = renderClientRecipe('gemini', cfg);
+  assert.equal(gemini.id, 'gemini');
+  assert.equal(gemini.featuredGroup, 'closed');
+  assert.equal(gemini.featuredRank, 3);
+  assert.equal(gemini.remoteCli, 'gemini mcp add -t http demo https://demo.example.org/mcp');
+
+  const kiro = renderClientRecipe('kiro', cfg);
+  assert.equal(kiro.remoteCli, 'kiro-cli mcp add --name demo --url https://demo.example.org/mcp');
+  assert.equal(kiro.stdioCli, null);
 
   const goose = renderClientRecipe('goose', cfg);
   assert.ok(goose.deeplink?.startsWith('goose://extension?url=https%3A%2F%2Fdemo.example.org%2Fmcp&type=streamable_http&id=demo'));
@@ -235,7 +396,14 @@ test('renderClientRecipe renders JSON, TOML, YAML, deeplinks, and auth metadata 
   assert.deepEqual(JSON.parse(vscode.remoteConfig), { servers: { demo: { type: 'http', url: cfg.mcpUrl } } });
 
   const windsurf = renderClientRecipe('windsurf', cfg);
+  assert.equal(windsurf.id, 'antigravity');
   assert.deepEqual(JSON.parse(windsurf.remoteConfig), { mcpServers: { demo: { serverUrl: cfg.mcpUrl } } });
+
+  const cursor = renderClientRecipe('cursor', cfg);
+  assert.equal(cursor.id, 'grok');
+  assert.equal(cursor.remoteConfig, '[mcp_servers.demo]\nurl = "https://demo.example.org/mcp"');
+  assert.equal(cursor.featuredGroup, 'closed');
+  assert.equal(cursor.featuredRank, 6);
 
   const openai = renderClientRecipe('openai', cfg);
   assert.equal(openai.remoteConfig, '[mcp_servers.demo]\nurl = "https://demo.example.org/mcp"');
@@ -276,7 +444,7 @@ test('exports are deeply frozen and load without globalThis.structuredClone', as
   delete globalThis.structuredClone;
   try {
     const mod = await import('./index.mjs?no-structured-clone=1');
-    assert.equal(mod.validateRegistry().count, 20);
+    assert.equal(mod.validateRegistry().count, 23);
     assert.equal(mod.validateOAuthProvidersRegistry().count, 15);
   } finally {
     if (prevDesc) {

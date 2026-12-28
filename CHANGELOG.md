@@ -8,21 +8,22 @@ All notable changes to `@colorado-startups/ai-application-connectors` are record
 - Starting at `1.0.0`: follows [Semantic Versioning 2.0.0](https://semver.org/).
 - Git release tags use the form `vX.Y.Z` and must match `package.json` `version`.
 
-## [0.1.0] - 2026-12-26
+## [0.1.0] - 2026-12-28
 
-Initial release covering the canonical registry, atomic config writers, deterministic MCP packagers, CLI `bin`, and OIDC trusted publishing workflow.
+Initial release covering the canonical 23-app registry (with locked Top 7 open/closed metadata), atomic config writers, deterministic MCP packagers, CLI `bin`, and OIDC trusted publishing workflow.
 
 | Milestone | PRs | Summary |
 | --- | --- | --- |
-| `AAC-1` | [#1](https://github.com/Colorado-Startups/ai-application-connectors/pull/1) | Canonical 20 non-PRC AI app registry, 15 OAuth/OIDC provider capability mappings, and portable pure-ESM SDK |
+| `AAC-1` | [#1](https://github.com/Colorado-Startups/ai-application-connectors/pull/1) | Canonical non-PRC AI app registry, 15 OAuth/OIDC provider capability mappings, and portable pure-ESM SDK |
 | `AAC-2` | [#4](https://github.com/Colorado-Startups/ai-application-connectors/pull/4), [#17](https://github.com/Colorado-Startups/ai-application-connectors/pull/17), [#19](https://github.com/Colorado-Startups/ai-application-connectors/pull/19) | Node-only `./connect` atomic `0600` JSONC, TOML, and YAML local MCP config writer |
 | `AAC-3` | [#6](https://github.com/Colorado-Startups/ai-application-connectors/pull/6), [#18](https://github.com/Colorado-Startups/ai-application-connectors/pull/18), [#20](https://github.com/Colorado-Startups/ai-application-connectors/pull/20), [#23](https://github.com/Colorado-Startups/ai-application-connectors/pull/23) | Node-only `./pack` zero-dep ZIP builder, multi-directory packagers, and CLI |
 | `AAC-5` | [#22](https://github.com/Colorado-Startups/ai-application-connectors/pull/22) | `ai-connectors-pack` CLI `bin`, `npm run check:pack`, `CHANGELOG.md`, and OIDC trusted npm publish workflow |
+| `AAC-8` | Issue [#26](https://github.com/Colorado-Startups/ai-application-connectors/issues/26) | Sync canonical 23 2026 AI app families, locked Top 7 open/closed metadata, legacy `cursor`/`windsurf` aliases, and `vibeTomlArray` writer |
 
 ### Added
 
-- **Registry & portable SDK (`AAC-1`)**: `registry/ai-clients.json` (20 unique non-PRC AI desktop and CLI apps, open-weight first), `registry/oauth-providers.json` (15 OAuth 2.0 / OIDC provider capability mappings with zero secrets), `.` and `./registry` pure-ESM exports (zero `node:*` imports, zero `structuredClone`), 23 `PRC_BLOCKED_DOMAINS` egress checks, and strict TypeScript declarations.
-- **Local config writer (`AAC-2`)**: `@colorado-startups/ai-application-connectors/connect` for comment-preserving JSONC, TOML, and indent-aware YAML upserts and removals with symlink refusal, `0600` enforcement via `O_CREAT | O_EXCL` temp file + `fchmod` + atomic rename, timestamped `.bak` backups, escaped/quoted TOML and YAML key handling, inline-table support, and YAML document-boundary guards.
+- **Registry & portable SDK (`AAC-1`, `AAC-8`)**: `registry/ai-clients.json` (`schemaVersion` `1.1.0`, 23 unique non-PRC AI desktop and CLI apps, 13 open-weight first and 10 commercial/cloud, locked Top 7 Open / Top 7 Closed featured sets, legacy `cursor` -> `grok` and `windsurf` -> `antigravity` aliases), `registry/oauth-providers.json` (15 OAuth 2.0 / OIDC provider capability mappings with zero secrets), `.` and `./registry` pure-ESM exports (zero `node:*` imports, zero `structuredClone`), `FEATURED_*` constants and `getFeaturedClients()`, 23 `PRC_BLOCKED_DOMAINS` egress checks, and strict TypeScript declarations.
+- **Local config writer (`AAC-2`, `AAC-8`)**: `@colorado-startups/ai-application-connectors/connect` for comment-preserving JSONC, TOML (keyed `[mcp_servers.<slug>]` and `[[mcp_servers]]` array-of-tables via `vibeTomlArray`), and indent-aware YAML upserts and removals with symlink refusal, `0600` enforcement via `O_CREAT | O_EXCL` temp file + `fchmod` + atomic rename, timestamped `.bak` backups, escaped/quoted TOML and YAML key handling, inline-table support, and YAML document-boundary guards.
 - **ZIP & multi-directory packagers (`AAC-3`)**: `@colorado-startups/ai-application-connectors/pack` for deterministic ZIP builds (`crc32`, path-traversal guards), `server.json`, `.mcpb`, OpenAI Plugin ZIP, M365 Copilot (`v1.24`/`v1.4`/`v2.4` and `1.19`/`v1.3`), Claude Directory, `buildDirectoryPackage()` with alias resolution and `clientIds` validation, and `pack/cli.mjs` with `realpathSync` asset containment and manifest ID/path validation.
 - **M365 `developer.name` cap (`#23`)**: Truncates `manifestJson.developer.name` to 32 Unicode code points without splitting UTF-16 surrogate pairs for both explicit values and `name` fallbacks across Teams `v1.19` and `v1.24`.
 - **Packaging, CLI `bin`, and trusted publishing (`AAC-5`)**:

@@ -354,10 +354,10 @@ test('writeClientConfig works without clientId across custom json/toml/yaml form
   }
 });
 
-test('all 20 AI clients complete round-trip or reject portal-only clients', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-all20-'));
+test('all 23 AI clients complete round-trip or reject portal-only clients', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-all23-'));
   try {
-    assert.equal(AI_CLIENTS.length, 20);
+    assert.equal(AI_CLIENTS.length, 23);
     let portalCount = 0;
     let fileCount = 0;
 
@@ -425,8 +425,8 @@ test('all 20 AI clients complete round-trip or reject portal-only clients', () =
       assert.equal(fs.readFileSync(target, 'utf8').includes('https://updated.example.org/mcp'), false);
     }
 
-    assert.equal(portalCount, 3);
-    assert.equal(fileCount, 17);
+    assert.equal(portalCount, 2);
+    assert.equal(fileCount, 21);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -829,6 +829,147 @@ test('YAML writer handles quoted keys, document boundaries, and rejects multi-do
       /Unclosed YAML connector marker/,
     );
     assert.equal(fs.readFileSync(unclosedEndPath, 'utf8'), unclosedEndRaw);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Mistral Vibe vibeTomlArray writer manages [[mcp_servers]] safely and fails closed on conflicts', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-vibe-'));
+  try {
+    // 1. Fresh file creates a single [[mcp_servers]] entry and stays idempotent on reconnect.
+    const freshPath = path.join(dir, 'config.toml');
+    const first = writeClientConfig({
+      filePath: freshPath,
+      clientId: 'mistral-vibe',
+      slug: 'demo',
+      name: 'Demo',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    assert.equal(first.changed, true);
+    assert.equal(first.remoteConfigKind, 'vibeTomlArray');
+    assert.equal(
+      fs.readFileSync(freshPath, 'utf8'),
+      '[[mcp_servers]]\nname = "demo"\ntransport = "streamable-http"\nurl = "https://demo.example.org/mcp"\n',
+    );
+    assert.equal(fs.statSync(freshPath).mode & 0o777, 0o600);
+    const noop = writeClientConfig({
+      filePath: freshPath,
+      clientId: 'vibe',
+      slug: 'demo',
+      name: 'Demo',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    assert.equal(noop.changed, false);
+
+    // 2. Empty mcp_servers = [] (single-line and multiline) is replaced cleanly.
+    const emptyArrPath = path.join(dir, 'empty.toml');
+    fs.writeFileSync(emptyArrPath, 'active_model = "devstral"\nmcp_servers = [] # default\n');
+    writeClientConfig({
+      filePath: emptyArrPath,
+      clientId: 'mistral-vibe',
+      slug: 'demo',
+      name: 'Demo',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const afterEmpty = fs.readFileSync(emptyArrPath, 'utf8');
+    assert.equal(afterEmpty.includes('mcp_servers = []'), false);
+    assert.ok(afterEmpty.includes('active_model = "devstral"'));
+    assert.ok(afterEmpty.includes('[[mcp_servers]]\nname = "demo"'));
+
+    const emptyMultilinePath = path.join(dir, 'empty-multiline.toml');
+    fs.writeFileSync(emptyMultilinePath, 'mcp_servers = [\n  # none yet\n]\n');
+    writeClientConfig({
+      filePath: emptyMultilinePath,
+      clientId: 'mistral-vibe',
+      slug: 'demo',
+      name: 'Demo',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const afterEmptyMulti = fs.readFileSync(emptyMultilinePath, 'utf8');
+    assert.equal(afterEmptyMulti.includes('mcp_servers = ['), false);
+    assert.ok(afterEmptyMulti.includes('[[mcp_servers]]\nname = "demo"'));
+
+    // 3. Sibling [[mcp_servers]] entries survive; escaped quoted name and sub-table are replaced/removed cleanly.
+    const multiPath = path.join(dir, 'multi.toml');
+    fs.writeFileSync(
+      multiPath,
+      [
+        '[[mcp_servers]]',
+        'name = "keep"',
+        'transport = "streamable-http"',
+        'url = "https://keep.example.org/mcp"',
+        '',
+        '[mcp_servers.headers]',
+        'name = "demo"',
+        'X-Keep = "1"',
+        '',
+        '[[mcp_servers]]',
+        'name = "d\\u0065mo"',
+        'transport = "streamable-http"',
+        'url = "https://old.example.org/mcp"',
+        '',
+        '[mcp_servers.headers]',
+        'X-Old = "1"',
+        '',
+      ].join('\n'),
+    );
+    writeClientConfig({
+      filePath: multiPath,
+      clientId: 'mistral-vibe',
+      slug: 'demo',
+      name: 'Demo',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const afterMultiUpsert = fs.readFileSync(multiPath, 'utf8');
+    assert.ok(afterMultiUpsert.includes('name = "keep"'));
+    assert.ok(afterMultiUpsert.includes('X-Keep = "1"'));
+    assert.equal(afterMultiUpsert.includes('old.example.org'), false);
+    assert.equal(afterMultiUpsert.includes('X-Old = "1"'), false);
+    assert.equal(afterMultiUpsert.match(/\[\[mcp_servers\]\]/g)?.length, 2);
+
+    const rm = removeClientConfig({ filePath: multiPath, clientId: 'mistral-vibe', slug: 'demo' });
+    assert.equal(rm.changed, true);
+    const afterMultiRm = fs.readFileSync(multiPath, 'utf8');
+    assert.ok(afterMultiRm.includes('name = "keep"'));
+    assert.ok(afterMultiRm.includes('X-Keep = "1"'));
+    assert.equal(afterMultiRm.includes('demo.example.org'), false);
+    assert.equal(afterMultiRm.match(/\[\[mcp_servers\]\]/g)?.length, 1);
+
+    // 4. Non-empty inline array and keyed [mcp_servers.other] fail closed without modifying disk.
+    const inlineNonEmptyPath = path.join(dir, 'inline-non-empty.toml');
+    const inlineRaw = 'mcp_servers = [{ name = "other", url = "https://other.example.org/mcp" }]\n';
+    fs.writeFileSync(inlineNonEmptyPath, inlineRaw);
+    assert.throws(
+      () => writeClientConfig({
+        filePath: inlineNonEmptyPath,
+        clientId: 'mistral-vibe',
+        slug: 'demo',
+        name: 'Demo',
+        mcpUrl: 'https://demo.example.org/mcp',
+      }),
+      /Unsupported inline TOML value for mcp_servers/,
+    );
+    assert.throws(
+      () => removeClientConfig({ filePath: inlineNonEmptyPath, clientId: 'mistral-vibe', slug: 'demo' }),
+      /Unsupported inline TOML value for mcp_servers/,
+    );
+    assert.equal(fs.readFileSync(inlineNonEmptyPath, 'utf8'), inlineRaw);
+
+    const keyedTablePath = path.join(dir, 'keyed.toml');
+    const keyedRaw = '[mcp_servers.other]\nurl = "https://other.example.org/mcp"\n';
+    fs.writeFileSync(keyedTablePath, keyedRaw);
+    assert.throws(
+      () => writeClientConfig({
+        filePath: keyedTablePath,
+        clientId: 'mistral-vibe',
+        slug: 'demo',
+        name: 'Demo',
+        mcpUrl: 'https://demo.example.org/mcp',
+      }),
+      /Unsupported keyed TOML table for mcp_servers array/,
+    );
+    assert.equal(fs.readFileSync(keyedTablePath, 'utf8'), keyedRaw);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

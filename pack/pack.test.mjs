@@ -323,8 +323,13 @@ test('multi-directory packagers build Claude, OpenAI Apps, and unified client bu
       mcpUrl: 'https://demo.example.org/mcp',
     },
   });
-  assert.equal(Object.keys(pkg.clientConfigs).length, 20);
+  assert.equal(Object.keys(pkg.clientConfigs).length, 23);
   assert.ok(pkg.clientConfigs.hermes);
+  assert.ok(pkg.clientConfigs['mistral-vibe']);
+  assert.ok(pkg.clientConfigs.kilo);
+  assert.ok(pkg.clientConfigs.cline);
+  assert.ok(pkg.clientConfigs.gemini);
+  assert.ok(pkg.clientConfigs.kiro);
   assert.ok(pkg.clientConfigs.boodlebox);
   assert.equal(pkg.openaiAppsManifest.name, 'Demo App');
   assert.equal(pkg.claudeDirectorySubmission.serverName, 'Demo App');
@@ -556,13 +561,16 @@ test('buildDirectoryPackage resolves clientIds aliases, deduplicates, and reject
   };
 
   const aliased = buildDirectoryPackage({ ...base, clientIds: ['gemini', 'codex'] });
-  assert.deepEqual(Object.keys(aliased.clientConfigs), ['antigravity', 'openai']);
+  assert.deepEqual(Object.keys(aliased.clientConfigs), ['gemini', 'openai']);
 
-  const deduped = buildDirectoryPackage({ ...base, clientIds: ['gemini', 'antigravity', 'agy', 'codex', 'openai'] });
-  assert.deepEqual(Object.keys(deduped.clientConfigs), ['antigravity', 'openai']);
+  const deduped = buildDirectoryPackage({
+    ...base,
+    clientIds: ['windsurf', 'antigravity', 'agy', 'cursor', 'grok', 'vibe', 'mistral-vibe'],
+  });
+  assert.deepEqual(Object.keys(deduped.clientConfigs), ['antigravity', 'grok', 'mistral-vibe']);
 
   const empty = buildDirectoryPackage({ ...base, clientIds: [] });
-  assert.equal(Object.keys(empty.clientConfigs).length, 20);
+  assert.equal(Object.keys(empty.clientConfigs).length, 23);
 
   assert.throws(() => buildDirectoryPackage({ ...base, clientIds: ['deepseek'] }), (err) => (
     err instanceof TypeError && /China-hosted/.test(err.message)

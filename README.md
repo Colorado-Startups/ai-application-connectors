@@ -1,36 +1,48 @@
 # ai-application-connectors
 
-Open-source (`Apache-2.0`) single source of truth for **20 non-PRC AI desktop and CLI applications** (open-source and open-weight first) and **15 OAuth 2.0 / OIDC auth-capability mappings**, with zero runtime dependencies.
+Open-source (`Apache-2.0`) single source of truth for **23 non-PRC AI desktop and CLI applications** (13 open-source and open-weight first, 10 commercial and cloud, with locked Top 7 open and Top 7 closed metadata) and **15 OAuth 2.0 / OIDC auth-capability mappings**, with zero runtime dependencies.
 
 ```mermaid
 flowchart LR
-  R["registry/ai-clients.json<br/>20 non-PRC AI apps"] --> API["Pure ESM API<br/>Zero node:* imports"]
+  R["registry/ai-clients.json<br/>23 non-PRC AI apps"] --> API["Pure ESM API<br/>Zero node:* imports"]
   O["registry/oauth-providers.json<br/>15 OAuth/OIDC providers"] --> API
   API --> CK["character-kit (AAC-4)"]
   API --> PQ["post-quantum-encrypted-logins (AAC-6)"]
-  API --> WEB["MCP builders & directories"]
+  API --> WEB["coloradostartups.org /connect (AAC-8)"]
 ```
 
-## What Ships Now (`AAC-1`, `AAC-2`, `AAC-3`, `AAC-5`)
+## What Ships Now (`AAC-1`, `AAC-2`, `AAC-3`, `AAC-5`, `AAC-8` registry sync)
 
 | Module | Export / File | Purpose |
 | --- | --- | --- |
-| Canonical 20-AI-app registry | [`registry/ai-clients.json`](registry/ai-clients.json) | 20 unique open-weight-first entries (`hermes` through `windsurf`, including `boodlebox`), alias deduplication, CLI/config recipe templates, and auth-capability fields |
+| Canonical 23-AI-app registry | [`registry/ai-clients.json`](registry/ai-clients.json) | 23 unique open-weight-first entries (`hermes` through `kiro`, including `boodlebox`), locked Top 7 Open / Top 7 Closed metadata, legacy `cursor`/`windsurf` aliases, CLI/config recipe templates, and auth-capability fields |
 | Canonical 15 OAuth/OIDC metadata | [`registry/oauth-providers.json`](registry/oauth-providers.json) | 15 provider endpoint and capability records (`featured`, `ai-app`, `community`) with PKCE, OIDC, `responseMode`, and `clientAuth` metadata; zero secrets |
-| Portable pure-ESM SDK | [`registry/index.mjs`](registry/index.mjs), [`index.mjs`](index.mjs) | Lookup, alias resolution, tier grouping, safe recipe rendering, cross-registry validation, and 23 `PRC_BLOCKED_DOMAINS` egress checks (`node:*`-free, `structuredClone`-free) |
-| Atomic `0600` config writers (`AAC-2`) | [`connect/index.mjs`](connect/index.mjs), [`connect/writer.mjs`](connect/writer.mjs) | Node-only subpath (`@colorado-startups/ai-application-connectors/connect`) for comment-preserving JSONC, TOML, and indent-aware YAML upserts/removals with symlink refusal, mode `0600` enforcement, and timestamped `.bak` backups |
+| Portable pure-ESM SDK | [`registry/index.mjs`](registry/index.mjs), [`index.mjs`](index.mjs) | Lookup, alias resolution, tier grouping, Top 7 featured exports (`getFeaturedClients`), safe recipe rendering (`vibeTomlArray` included), cross-registry validation, and 23 `PRC_BLOCKED_DOMAINS` egress checks (`node:*`-free, `structuredClone`-free) |
+| Atomic `0600` config writers (`AAC-2`) | [`connect/index.mjs`](connect/index.mjs), [`connect/writer.mjs`](connect/writer.mjs) | Node-only subpath (`@colorado-startups/ai-application-connectors/connect`) for comment-preserving JSONC, TOML (keyed `[mcp_servers.<slug>]` and `[[mcp_servers]]` arrays for Mistral Vibe), and indent-aware YAML upserts/removals with symlink refusal, mode `0600` enforcement, and timestamped `.bak` backups |
 | Zero-dep ZIP & directory packagers (`AAC-3`) | [`pack/index.mjs`](pack/index.mjs), [`pack/zip.mjs`](pack/zip.mjs), [`pack/manifests.mjs`](pack/manifests.mjs), [`pack/cli.mjs`](pack/cli.mjs) | Node-only subpath (`@colorado-startups/ai-application-connectors/pack`) and `ai-connectors-pack` CLI `bin` for deterministic ZIP builds (`crc32`, path-traversal guards), `server.json`, `.mcpb`, OpenAI Plugin ZIP, M365 Copilot `v1.24`/`v1.4`/`v2.4` (with `1.19`/`v1.3` option), Claude Directory, and multi-directory CLI (`--directory-bundle`) |
 | Release & tarball verification (`AAC-5`) | [`tools/check-pack.mjs`](tools/check-pack.mjs), [`CHANGELOG.md`](CHANGELOG.md), [`.github/workflows/release.yml`](.github/workflows/release.yml) | Offline tarball install, `files` allowlist and subpath verification (`npm run check:pack`), `0.1.0` changelog, and tag-triggered OIDC trusted npm publishing (`--provenance`) |
 | Type declarations | [`registry/index.d.ts`](registry/index.d.ts), [`connect/index.d.ts`](connect/index.d.ts), [`pack/index.d.ts`](pack/index.d.ts), [`index.d.ts`](index.d.ts) | Strict TypeScript definitions |
 
-## Tier Breakdown (20 AI Applications)
+## Tier Breakdown (23 AI Applications)
 
 | Tier | Count | Canonical IDs |
 | --- | --- | --- |
-| `oss-team` | `5` | `hermes`, `goose`, `openclaw`, `openhands`, `opencode` |
+| `oss-team` | `8` | `hermes`, `goose`, `openclaw`, `openhands`, `opencode`, `mistral-vibe`, `kilo`, `cline` |
 | `oss-local` | `3` | `jan`, `anythingllm`, `ollama` |
-| `everyday` | `6` | `boodlebox`, `claude`, `antigravity`, `openai`, `m365-copilot`, `grok` |
-| `ide` | `6` | `zed`, `lmstudio`, `devin`, `github-copilot`, `cursor`, `windsurf` |
+| `everyday` | `7` | `boodlebox`, `claude`, `gemini`, `antigravity`, `openai`, `grok`, `m365-copilot` |
+| `ide` | `5` | `zed`, `lmstudio`, `devin`, `github-copilot`, `kiro` |
+
+## Locked Top 7 Open / Top 7 Closed
+
+| Rank | Open-Source & Open-Weight (`open`) | Closed-Weight & Commercial (`closed`) |
+| --- | --- | --- |
+| `1` | `hermes` | `devin` |
+| `2` | `openclaw` | `openai` |
+| `3` | `opencode` | `gemini` |
+| `4` | `openhands` | `claude` |
+| `5` | `anythingllm` | `m365-copilot` |
+| `6` | `goose` | `grok` |
+| `7` | `zed` | `boodlebox` |
 
 ## OAuth/OIDC Provider Tiers (15 Providers)
 
@@ -45,6 +57,7 @@ flowchart LR
 ```js
 import {
   AI_CLIENTS,
+  FEATURED_OPEN_CLIENT_IDS,
   getClient,
   getOAuthProvider,
   renderClientRecipe,
@@ -53,9 +66,9 @@ import {
 } from '@colorado-startups/ai-application-connectors';
 
 const summary = validateRegistry();
-// { count: 20, oauthProviderCount: 15, checkedAt: '2026-12-25' }
+// { count: 23, oauthProviderCount: 15, featuredOpenCount: 7, featuredClosedCount: 7, checkedAt: '2026-12-27' }
 
-const canonical = resolveClientId('gemini'); // 'antigravity'
+const canonical = resolveClientId('windsurf'); // 'antigravity'
 const hermes = getClient('hermes');
 const apple = getOAuthProvider('apple'); // { responseMode: 'form_post', clientAuth: 'apple_client_secret_jwt', ... }
 
@@ -71,14 +84,14 @@ const recipe = renderClientRecipe(hermes, {
 
 | Card | Priority | Milestone | Status |
 | --- | --- | --- | --- |
-| `AAC-1` | `P0` | Canonical 20-AI-app registry and 15 OAuth/OIDC metadata | Done ([#1](https://github.com/Colorado-Startups/ai-application-connectors/pull/1)) |
+| `AAC-1` | `P0` | Canonical AI-app registry and 15 OAuth/OIDC metadata | Done ([#1](https://github.com/Colorado-Startups/ai-application-connectors/pull/1)) |
 | `AAC-2` | `P0` | Atomic `0600` JSONC/TOML/YAML local MCP config writers with `.bak` backups | Done ([#4](https://github.com/Colorado-Startups/ai-application-connectors/pull/4)) |
 | `AAC-3` | `P1` | Zero-dep ZIP builder and multi-directory MCP packagers | Done ([#6](https://github.com/Colorado-Startups/ai-application-connectors/pull/6), [#23](https://github.com/Colorado-Startups/ai-application-connectors/pull/23)) |
 | `AAC-4` | `P0` | Re-export `ai-application-connectors` via `character-kit` facade | Done ([character-kit#116](https://github.com/Colorado-Startups/character-kit/pull/116)) |
 | `AAC-5` | `P0` | Package release readiness, CLI `bin` entrypoints, and trusted npm publish | Done ([#22](https://github.com/Colorado-Startups/ai-application-connectors/pull/22)) |
 | `AAC-6` | `P1` | Adopt `ai-application-connectors` in `post-quantum-encrypted-logins` | Done ([post-quantum-encrypted-logins#48](https://github.com/Colorado-Startups/post-quantum-encrypted-logins/pull/48)) |
 | `AAC-7` | `P1` | Retire duplicated client lists and packagers across Hero Agent fleet | Todo |
-| `AAC-8` | `P1` | Sync `coloradostartups.org/connect` registry from `ai-application-connectors` | Todo |
+| `AAC-8` | `P0` | Sync 23-app registry, publish npm & wire `coloradostartups.org/connect` parity | In Progress (23-app registry synced; awaiting npm publish + website parity) |
 | `AAC-9` | `P1` | Add cross-platform OS config path resolution and installed client detection | Todo |
 | `AAC-10` | `P1` | Add stdio transport writes, dry-run diffs, and universal `connect` CLI | Todo |
 | `AAC-11` | `P2` | Add Cloudflare `workerd` and Node 24/26 portability verification to CI | Todo |
