@@ -98,25 +98,38 @@ function main() {
 
     const verifyScript = `
 import assert from 'node:assert/strict';
-import { AI_CLIENTS, OAUTH_PROVIDERS, resolveClientId, validateRegistry } from '@colorado-startups/ai-application-connectors';
+import {
+  AI_CLIENTS,
+  FEATURED_CLOSED_CLIENT_IDS,
+  FEATURED_OPEN_CLIENT_IDS,
+  OAUTH_PROVIDERS,
+  resolveClientId,
+  validateRegistry,
+} from '@colorado-startups/ai-application-connectors';
 import { getClient, getOAuthProvider, isBlockedPrcHost } from '@colorado-startups/ai-application-connectors/registry';
 import clientsJson from '@colorado-startups/ai-application-connectors/registry/ai-clients.json' with { type: 'json' };
 import oauthJson from '@colorado-startups/ai-application-connectors/registry/oauth-providers.json' with { type: 'json' };
 import { removeClientConfig, writeClientConfig } from '@colorado-startups/ai-application-connectors/connect';
 import { buildDirectoryPackage, buildServerJson, buildZip, parsePackCli, runPackCli } from '@colorado-startups/ai-application-connectors/pack';
 
-assert.equal(AI_CLIENTS.length, 20);
+assert.equal(AI_CLIENTS.length, 23);
+assert.equal(FEATURED_OPEN_CLIENT_IDS.length, 7);
+assert.equal(FEATURED_CLOSED_CLIENT_IDS.length, 7);
 assert.equal(OAUTH_PROVIDERS.length, 15);
 const summary = validateRegistry();
-assert.equal(summary.count, 20);
+assert.equal(summary.count, 23);
 assert.equal(summary.oauthProviderCount, 15);
-assert.equal(resolveClientId('gemini'), 'antigravity');
+assert.equal(summary.featuredOpenCount, 7);
+assert.equal(summary.featuredClosedCount, 7);
+assert.equal(resolveClientId('gemini'), 'gemini');
+assert.equal(resolveClientId('windsurf'), 'antigravity');
+assert.equal(resolveClientId('cursor'), 'grok');
 
 assert.equal(getClient('hermes')?.id, 'hermes');
 assert.equal(getOAuthProvider('apple')?.id, 'apple');
 assert.equal(isBlockedPrcHost('deepseek.com'), true);
 
-assert.equal(clientsJson.clients.length, 20);
+assert.equal(clientsJson.clients.length, 23);
 assert.equal(oauthJson.providers.length, 15);
 
 assert.equal(typeof writeClientConfig, 'function');
@@ -192,7 +205,7 @@ assert.equal(typeof runPackCli, 'function');
     assert.equal(serverJson.name, 'io.github.example/smoke-app');
 
     const bundleJson = JSON.parse(readFileSync(join(outDir, 'directories-bundle.json'), 'utf8'));
-    assert.equal(Object.keys(bundleJson.clientConfigs).length, 20);
+    assert.equal(Object.keys(bundleJson.clientConfigs).length, 23);
 
     const missingFlagRun = spawnSync(binPath, [], { cwd: fixtureDir, encoding: 'utf8' });
     assert.equal(missingFlagRun.status, 2);

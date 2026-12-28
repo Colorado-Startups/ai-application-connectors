@@ -54,6 +54,7 @@ export const OAUTH_PROVIDERS = FROZEN_OAUTH_PROVIDERS_DATA.providers;
 export const OAUTH_PROVIDER_IDS = Object.freeze(OAUTH_PROVIDERS.map((provider) => provider.id));
 
 export const CLIENT_TIERS = Object.freeze(['oss-team', 'oss-local', 'everyday', 'ide']);
+export const FEATURED_GROUPS = Object.freeze(['open', 'closed']);
 export const AI_CLIENT_AUTH_MODES = Object.freeze(['oauth21_dcr', 'pairing_code']);
 export const DEFAULT_AI_CONNECTOR_SCOPES = Object.freeze(['mcp:read', 'mcp:tools']);
 export const OAUTH_PROVIDER_TIERS = Object.freeze(['featured', 'ai-app', 'community']);
@@ -131,6 +132,7 @@ export const PRC_BLOCKED_DOMAINS = Object.freeze([
 const VALID_CONFIG_FORMATS = new Set(['json', 'toml', 'yaml', 'portal']);
 const VALID_TRANSPORTS = new Set(['streamable-http', 'stdio']);
 const VALID_TIERS = new Set(CLIENT_TIERS);
+const VALID_FEATURED_GROUPS = new Set(FEATURED_GROUPS);
 const VALID_AUTH_MODES = new Set(AI_CLIENT_AUTH_MODES);
 const VALID_OAUTH_TIERS = new Set(OAUTH_PROVIDER_TIERS);
 const VALID_OAUTH_CLIENT_AUTH = new Set([
@@ -149,6 +151,7 @@ const VALID_REMOTE_KINDS = new Set([
   'gooseYaml',
   'hermesYaml',
   'tomlMcpServers',
+  'vibeTomlArray',
   'vscodeServers',
   'windsurfServerUrl',
 ]);
@@ -301,6 +304,23 @@ function buildOAuthLookup(providers) {
 
 const DEFAULT_CLIENT_LOOKUP = buildClientLookup(AI_CLIENTS);
 const DEFAULT_OAUTH_LOOKUP = buildOAuthLookup(OAUTH_PROVIDERS);
+
+export const FEATURED_OPEN_CLIENT_IDS = Object.freeze([
+  ...(Array.isArray(FROZEN_AI_CLIENTS_DATA.featured?.open) ? FROZEN_AI_CLIENTS_DATA.featured.open : []),
+]);
+export const FEATURED_CLOSED_CLIENT_IDS = Object.freeze([
+  ...(Array.isArray(FROZEN_AI_CLIENTS_DATA.featured?.closed) ? FROZEN_AI_CLIENTS_DATA.featured.closed : []),
+]);
+export const FEATURED_CLIENT_IDS = Object.freeze([
+  ...FEATURED_OPEN_CLIENT_IDS,
+  ...FEATURED_CLOSED_CLIENT_IDS,
+]);
+export const FEATURED_OPEN_CLIENTS = Object.freeze(
+  FEATURED_OPEN_CLIENT_IDS.map((id) => DEFAULT_CLIENT_LOOKUP.byId.get(id)).filter(Boolean),
+);
+export const FEATURED_CLOSED_CLIENTS = Object.freeze(
+  FEATURED_CLOSED_CLIENT_IDS.map((id) => DEFAULT_CLIENT_LOOKUP.byId.get(id)).filter(Boolean),
+);
 
 export function resolveClientId(idOrAlias) {
   const clean = String(idOrAlias || '').trim().toLowerCase();
@@ -562,6 +582,25 @@ function validateClientEntry(client, knownOAuthIds = DEFAULT_OAUTH_LOOKUP) {
       throw new TypeError(`Client ${client.id} ${flag} must be boolean when provided`);
     }
   }
+  const hasFeaturedGroup = client.featuredGroup !== undefined && client.featuredGroup !== null;
+  const hasFeaturedRank = client.featuredRank !== undefined && client.featuredRank !== null;
+  if (hasFeaturedGroup !== hasFeaturedRank) {
+    throw new TypeError(`Client ${client.id} must set both featuredGroup and featuredRank or neither`);
+  }
+  if (hasFeaturedGroup) {
+    if (!VALID_FEATURED_GROUPS.has(client.featuredGroup)) {
+      throw new TypeError(`Client ${client.id} has invalid featuredGroup: ${client.featuredGroup}`);
+    }
+    if (!Number.isInteger(client.featuredRank) || client.featuredRank < 1) {
+      throw new TypeError(`Client ${client.id} featuredRank must be a positive integer`);
+    }
+    if (client.featuredGroup === 'open' && (client.oss !== true || client.localOpenWeight !== true)) {
+      throw new TypeError(`Client ${client.id} featuredGroup "open" requires oss: true and localOpenWeight: true`);
+    }
+    if (client.featuredGroup === 'closed' && (client.oss !== false || client.localOpenWeight !== false)) {
+      throw new TypeError(`Client ${client.id} featuredGroup "closed" requires oss: false and localOpenWeight: false`);
+    }
+  }
   if (client.licenseNote !== undefined) {
     assertSafeNullableText(client.licenseNote, `Client ${client.id} licenseNote`);
   }
@@ -611,6 +650,8 @@ function renderRemoteConfig(client, { slug, name, url }) {
       return JSON.stringify({ mcpServers: { [slug]: { serverUrl: url } } }, null, 2);
     case 'tomlMcpServers':
       return `[mcp_servers.${slug}]\nurl = "${escapeTomlString(url)}"`;
+    case 'vibeTomlArray':
+      return `[[mcp_servers]]\nname = "${escapeTomlString(slug)}"\ntransport = "streamable-http"\nurl = "${escapeTomlString(url)}"`;
     case 'gooseYaml':
       return [
         'extensions:',
@@ -649,6 +690,8 @@ function renderStdioConfig(client, { slug, name, pkg }) {
       return JSON.stringify({ servers: { [slug]: { type: 'stdio', command: 'npx', args: ['-y', pkg] } } }, null, 2);
     case 'tomlMcpServers':
       return `[mcp_servers.${slug}]\ncommand = "npx"\nargs = ["-y", "${escapeTomlString(pkg)}"]`;
+    case 'vibeTomlArray':
+      return `[[mcp_servers]]\nname = "${escapeTomlString(slug)}"\ntransport = "stdio"\ncommand = "npx"\nargs = ["-y", "${escapeTomlString(pkg)}"]`;
     case 'gooseYaml':
       return [
         'extensions:',
@@ -731,6 +774,8 @@ export function renderClientRecipe(clientOrId, appConfig) {
     localOpenWeight: Boolean(client.localOpenWeight),
     mcpApps: Boolean(client.mcpApps),
     recommended: Boolean(client.recommended),
+    featuredGroup: client.featuredGroup ?? null,
+    featuredRank: client.featuredRank ?? null,
     licenseNote: client.licenseNote ?? null,
     authModes: [...client.authModes],
     recommendedOAuthProvider: client.recommendedOAuthProvider ?? null,
@@ -762,6 +807,16 @@ export function groupClientsByTier(clients = AI_CLIENTS) {
   return groups;
 }
 
+export function getFeaturedClients(clients = AI_CLIENTS) {
+  if (!Array.isArray(clients)) {
+    throw new TypeError('getFeaturedClients requires an array of clients');
+  }
+  const sortByRank = (a, b) => (a.featuredRank ?? Number.MAX_SAFE_INTEGER) - (b.featuredRank ?? Number.MAX_SAFE_INTEGER);
+  const open = clients.filter((client) => client?.featuredGroup === 'open').sort(sortByRank);
+  const closed = clients.filter((client) => client?.featuredGroup === 'closed').sort(sortByRank);
+  return { open, closed };
+}
+
 export function validateRegistry(registry = FROZEN_AI_CLIENTS_DATA, oauthRegistry = FROZEN_OAUTH_PROVIDERS_DATA) {
   if (!isPlainObject(registry)) {
     throw new TypeError('Registry must be an object');
@@ -778,6 +833,11 @@ export function validateRegistry(registry = FROZEN_AI_CLIENTS_DATA, oauthRegistr
   const oauthSummary = validateOAuthProvidersRegistry(oauthRegistry);
   const ids = new Set();
   const aliases = new Set();
+  const byId = new Map();
+  const featuredRanks = {
+    open: new Set(),
+    closed: new Set(),
+  };
 
   for (const client of registry.clients) {
     validateClientEntry(client, oauthSummary.ids);
@@ -786,6 +846,14 @@ export function validateRegistry(registry = FROZEN_AI_CLIENTS_DATA, oauthRegistr
     }
     ids.add(client.id);
     aliases.add(client.id);
+    byId.set(client.id, client);
+    if (client.featuredGroup) {
+      const rankSet = featuredRanks[client.featuredGroup];
+      if (rankSet.has(client.featuredRank)) {
+        throw new TypeError(`Duplicate featuredRank ${client.featuredRank} in group "${client.featuredGroup}"`);
+      }
+      rankSet.add(client.featuredRank);
+    }
     for (const alias of client.aliases) {
       if (ids.has(alias) || aliases.has(alias)) {
         throw new TypeError(`Duplicate alias in registry: ${alias}`);
@@ -793,9 +861,49 @@ export function validateRegistry(registry = FROZEN_AI_CLIENTS_DATA, oauthRegistr
       aliases.add(alias);
     }
   }
+
+  let featuredOpenCount = featuredRanks.open.size;
+  let featuredClosedCount = featuredRanks.closed.size;
+
+  if (registry.featured !== undefined) {
+    if (!isPlainObject(registry.featured)) {
+      throw new TypeError('Registry featured must be an object with open and closed arrays');
+    }
+    const seenFeatured = new Set();
+    for (const group of FEATURED_GROUPS) {
+      const list = registry.featured[group];
+      if (!Array.isArray(list) || list.length === 0) {
+        throw new TypeError(`Registry featured.${group} must be a non-empty array`);
+      }
+      for (let i = 0; i < list.length; i += 1) {
+        const featuredId = list[i];
+        if (typeof featuredId !== 'string' || !byId.has(featuredId)) {
+          throw new TypeError(`Registry featured.${group}[${i}] references unknown client id: ${featuredId}`);
+        }
+        if (seenFeatured.has(featuredId)) {
+          throw new TypeError(`Duplicate featured client id: ${featuredId}`);
+        }
+        seenFeatured.add(featuredId);
+        const client = byId.get(featuredId);
+        if (client.featuredGroup !== group || client.featuredRank !== i + 1) {
+          throw new TypeError(
+            `Featured mismatch for "${featuredId}": expected (${group}, ${i + 1}), got (${client.featuredGroup}, ${client.featuredRank})`,
+          );
+        }
+      }
+      if (featuredRanks[group].size !== list.length) {
+        throw new TypeError(`Registry featured.${group} count (${list.length}) does not match client metadata (${featuredRanks[group].size})`);
+      }
+    }
+    featuredOpenCount = registry.featured.open.length;
+    featuredClosedCount = registry.featured.closed.length;
+  }
+
   return {
     count: registry.clients.length,
     oauthProviderCount: oauthSummary.count,
+    featuredOpenCount,
+    featuredClosedCount,
     checkedAt: registry.checkedAt,
   };
 }

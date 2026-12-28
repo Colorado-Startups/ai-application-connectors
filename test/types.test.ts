@@ -3,9 +3,16 @@
 
 import {
   AI_CLIENTS,
+  FEATURED_CLIENT_IDS,
+  FEATURED_CLOSED_CLIENT_IDS,
+  FEATURED_CLOSED_CLIENTS,
+  FEATURED_GROUPS,
+  FEATURED_OPEN_CLIENT_IDS,
+  FEATURED_OPEN_CLIENTS,
   OAUTH_PROVIDERS,
   filterClientsForApp,
   getClient,
+  getFeaturedClients,
   getOAuthProvider,
   groupClientsByTier,
   groupOAuthProvidersByTier,
@@ -17,6 +24,7 @@ import {
   validateOAuthProvidersRegistry,
   validateRegistry,
   type AiClientEntry,
+  type FeaturedClientGroup,
   type OAuthProviderEntry,
   type RenderedClientRecipe,
 } from '@colorado-startups/ai-application-connectors';
@@ -55,9 +63,22 @@ if (firstClient && firstProvider) {
     stdioPackage: '@example/demo',
   });
   void recipe.authModes;
+  void recipe.featuredGroup;
+  void recipe.featuredRank;
 }
 
+const featuredGroupCheck: FeaturedClientGroup = 'open';
+void featuredGroupCheck;
+void FEATURED_GROUPS;
+void FEATURED_OPEN_CLIENT_IDS;
+void FEATURED_CLOSED_CLIENT_IDS;
+void FEATURED_CLIENT_IDS;
+void FEATURED_OPEN_CLIENTS;
+void FEATURED_CLOSED_CLIENTS;
+void getFeaturedClients();
 void resolveClientId('gemini');
+void resolveClientId('windsurf');
+void resolveClientId('cursor');
 void getClient('boodlebox');
 void isOAuthProviderId('github');
 void getOAuthProvider('apple');

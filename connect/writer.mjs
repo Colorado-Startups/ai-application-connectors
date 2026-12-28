@@ -852,6 +852,281 @@ function removeTomlConfig(existingRaw, slug) {
   return { changed: true, content: text ? `${text}\n` : '' };
 }
 
+function decodeTomlStringLiteral(rhs) {
+  const trimmed = rhs.trimStart();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('"""') || trimmed.startsWith("'''")) {
+    return null;
+  }
+  if (trimmed[0] === '"') {
+    const decoded = decodeTomlBasicString(trimmed, 0);
+    if (!decoded) return null;
+    const after = trimmed.slice(decoded.nextIndex).trim();
+    if (after && !after.startsWith('#')) return null;
+    return decoded.value;
+  }
+  if (trimmed[0] === "'") {
+    const endIdx = trimmed.indexOf("'", 1);
+    if (endIdx === -1) return null;
+    const after = trimmed.slice(endIdx + 1).trim();
+    if (after && !after.startsWith('#')) return null;
+    return trimmed.slice(1, endIdx);
+  }
+  return null;
+}
+
+function isEmptyTomlArrayRhs(lines, startIdx, equalsIdx) {
+  let chunk = lines[startIdx].slice(equalsIdx + 1).trimStart();
+  if (!chunk.startsWith('[')) {
+    return { isEmpty: false };
+  }
+  let lineIdx = startIdx;
+  let colIdx = 1;
+  while (lineIdx < lines.length) {
+    while (colIdx < chunk.length) {
+      const ch = chunk[colIdx];
+      if (ch === ' ' || ch === '\t') {
+        colIdx += 1;
+        continue;
+      }
+      if (ch === '#') {
+        break;
+      }
+      if (ch === ']') {
+        const after = chunk.slice(colIdx + 1).trim();
+        if (after && !after.startsWith('#')) {
+          return { isEmpty: false };
+        }
+        return { isEmpty: true, endIdx: lineIdx };
+      }
+      return { isEmpty: false };
+    }
+    lineIdx += 1;
+    if (lineIdx >= lines.length) break;
+    chunk = lines[lineIdx];
+    colIdx = 0;
+  }
+  return { isEmpty: false };
+}
+
+function updateTomlLineDepth(line, state) {
+  let inSingle = false;
+  let inDouble = false;
+  let escaped = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (state.multilineQuote) {
+      if (state.multilineQuote === '"""' && escaped) {
+        escaped = false;
+        continue;
+      }
+      if (state.multilineQuote === '"""' && ch === '\\') {
+        escaped = true;
+        continue;
+      }
+      if (line.slice(i, i + 3) === state.multilineQuote) {
+        state.multilineQuote = null;
+        i += 2;
+      }
+      continue;
+    }
+    if (inDouble) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inDouble = false;
+      continue;
+    }
+    if (inSingle) {
+      if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (ch === '#') break;
+    if (line.slice(i, i + 3) === '"""') {
+      state.multilineQuote = '"""';
+      i += 2;
+    } else if (line.slice(i, i + 3) === "'''") {
+      state.multilineQuote = "'''";
+      i += 2;
+    } else if (ch === '"') {
+      inDouble = true;
+    } else if (ch === "'") {
+      inSingle = true;
+    } else if (ch === '[') {
+      state.bracketDepth += 1;
+    } else if (ch === ']' && state.bracketDepth > 0) {
+      state.bracketDepth -= 1;
+    } else if (ch === '{') {
+      state.braceDepth += 1;
+    } else if (ch === '}' && state.braceDepth > 0) {
+      state.braceDepth -= 1;
+    }
+  }
+}
+
+function removeVibeTomlArrayLines(lines, slug, { stripEmptyArray = false } = {}) {
+  const out = [];
+  let currentTable = [];
+  let inVibeArrayItem = false;
+  let inVibeItemRoot = false;
+  let currentItemLines = [];
+  let currentItemMatches = false;
+  let removed = false;
+  let emptyArrayRemoved = false;
+  let hasUnsupportedInline = false;
+  let hasConflictingTable = false;
+  const depth = { bracketDepth: 0, braceDepth: 0, multilineQuote: null };
+
+  const flushItem = () => {
+    if (!inVibeArrayItem) return;
+    if (currentItemMatches) {
+      removed = true;
+    } else {
+      out.push(...currentItemLines);
+    }
+    inVibeArrayItem = false;
+    inVibeItemRoot = false;
+    currentItemLines = [];
+    currentItemMatches = false;
+  };
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const atStatementStart = depth.bracketDepth === 0 && depth.braceDepth === 0 && depth.multilineQuote === null;
+    const header = atStatementStart ? parseTomlHeader(line) : null;
+
+    if (header !== null) {
+      const segs = header.segments;
+      if (header.isArrayTable && segs.length === 1 && segs[0] === 'mcp_servers') {
+        flushItem();
+        inVibeArrayItem = true;
+        inVibeItemRoot = true;
+        currentTable = segs;
+        currentItemLines = [line];
+        currentItemMatches = false;
+        updateTomlLineDepth(line, depth);
+        continue;
+      }
+      if (inVibeArrayItem && segs.length >= 2 && segs[0] === 'mcp_servers') {
+        inVibeItemRoot = false;
+        currentTable = segs;
+        currentItemLines.push(line);
+        updateTomlLineDepth(line, depth);
+        continue;
+      }
+      flushItem();
+      currentTable = header.isArrayTable ? null : segs;
+      if (!header.isArrayTable && segs.length >= 1 && segs[0] === 'mcp_servers') {
+        hasConflictingTable = true;
+      }
+      out.push(line);
+      updateTomlLineDepth(line, depth);
+      continue;
+    }
+
+    if (atStatementStart && inVibeArrayItem) {
+      if (inVibeItemRoot) {
+        const assignment = parseTomlKeySegments(line, true);
+        if (assignment !== null && assignment.segments.length === 1 && assignment.segments[0] === 'name') {
+          const decodedName = decodeTomlStringLiteral(line.slice(assignment.equalsIdx + 1));
+          if (decodedName === slug) {
+            currentItemMatches = true;
+          }
+        }
+      }
+      currentItemLines.push(line);
+      updateTomlLineDepth(line, depth);
+      continue;
+    }
+
+    if (atStatementStart && !inVibeArrayItem && currentTable !== null) {
+      const assignment = parseTomlKeySegments(line, true);
+      if (assignment !== null) {
+        const fullKey = [...currentTable, ...assignment.segments];
+        if (fullKey.length === 1 && fullKey[0] === 'mcp_servers') {
+          const emptyCheck = isEmptyTomlArrayRhs(lines, i, assignment.equalsIdx);
+          if (emptyCheck.isEmpty) {
+            if (stripEmptyArray) {
+              emptyArrayRemoved = true;
+              i = emptyCheck.endIdx;
+              continue;
+            }
+            for (let j = i; j <= emptyCheck.endIdx; j += 1) {
+              out.push(lines[j]);
+            }
+            i = emptyCheck.endIdx;
+            continue;
+          }
+          hasUnsupportedInline = true;
+        } else if (fullKey.length >= 2 && fullKey[0] === 'mcp_servers') {
+          hasConflictingTable = true;
+        }
+      }
+    }
+
+    if (inVibeArrayItem) {
+      currentItemLines.push(line);
+    } else {
+      out.push(line);
+    }
+    updateTomlLineDepth(line, depth);
+  }
+
+  flushItem();
+  while (out.length > 0 && out[out.length - 1] === '' && out[out.length - 2] === '') {
+    out.pop();
+  }
+  return { lines: out, removed, emptyArrayRemoved, hasUnsupportedInline, hasConflictingTable };
+}
+
+function upsertVibeTomlArrayConfig(existingRaw, slug, url) {
+  const baseLines = existingRaw ? existingRaw.replaceAll('\r\n', '\n').split('\n') : [];
+  const { lines: stripped, hasUnsupportedInline, hasConflictingTable } = removeVibeTomlArrayLines(
+    baseLines,
+    slug,
+    { stripEmptyArray: true },
+  );
+  if (hasUnsupportedInline) {
+    throw new Error('Unsupported inline TOML value for mcp_servers');
+  }
+  if (hasConflictingTable) {
+    throw new Error('Unsupported keyed TOML table for mcp_servers array');
+  }
+  const next = [...stripped];
+  while (next.length > 0 && next[next.length - 1] === '') {
+    next.pop();
+  }
+  if (next.length > 0) {
+    next.push('');
+  }
+  next.push(
+    '[[mcp_servers]]',
+    `name = "${escapeTomlString(slug)}"`,
+    'transport = "streamable-http"',
+    `url = "${escapeTomlString(url)}"`,
+  );
+  return `${next.join('\n')}\n`;
+}
+
+function removeVibeTomlArrayConfig(existingRaw, slug) {
+  if (existingRaw === null) {
+    return { changed: false, content: null };
+  }
+  const baseLines = existingRaw.replaceAll('\r\n', '\n').split('\n');
+  const { lines, removed, hasUnsupportedInline } = removeVibeTomlArrayLines(
+    baseLines,
+    slug,
+    { stripEmptyArray: false },
+  );
+  if (hasUnsupportedInline) {
+    throw new Error('Unsupported inline TOML value for mcp_servers');
+  }
+  if (!removed) {
+    return { changed: false, content: existingRaw };
+  }
+  const text = lines.join('\n').trimEnd();
+  return { changed: true, content: text ? `${text}\n` : '' };
+}
+
 function isYamlDocStart(line) {
   return line === '---' || line.startsWith('--- ') || line.startsWith('---\t');
 }
@@ -1355,7 +1630,9 @@ export function writeClientConfig(opts) {
   if (format === 'json') {
     nextContent = upsertJsonConfig(existingRaw, remoteConfigKind, safeSlug, safeUrl);
   } else if (format === 'toml') {
-    nextContent = upsertTomlConfig(existingRaw, safeSlug, safeUrl);
+    nextContent = remoteConfigKind === 'vibeTomlArray'
+      ? upsertVibeTomlArrayConfig(existingRaw, safeSlug, safeUrl)
+      : upsertTomlConfig(existingRaw, safeSlug, safeUrl);
   } else if (format === 'yaml') {
     nextContent = upsertYamlConfig(existingRaw, remoteConfigKind, safeSlug, safeName, safeUrl);
   } else {
@@ -1418,7 +1695,9 @@ export function removeClientConfig(opts) {
   if (format === 'json') {
     res = removeJsonConfig(existingRaw, remoteConfigKind, slug);
   } else if (format === 'toml') {
-    res = removeTomlConfig(existingRaw, slug);
+    res = remoteConfigKind === 'vibeTomlArray'
+      ? removeVibeTomlArrayConfig(existingRaw, slug)
+      : removeTomlConfig(existingRaw, slug);
   } else if (format === 'yaml') {
     res = removeYamlConfig(existingRaw, remoteConfigKind, slug);
   } else {

@@ -3,6 +3,7 @@
 export type ClientConfigFormat = 'json' | 'toml' | 'yaml' | 'portal';
 export type ClientTransport = 'streamable-http' | 'stdio';
 export type ClientTier = 'oss-team' | 'oss-local' | 'everyday' | 'ide';
+export type FeaturedClientGroup = 'open' | 'closed';
 export type AiClientAuthMode = 'oauth21_dcr' | 'pairing_code';
 export type OAuthProviderTier = 'featured' | 'ai-app' | 'community';
 export type OAuthClientAuthMethod =
@@ -19,6 +20,7 @@ export type RemoteConfigKind =
   | 'gooseYaml'
   | 'hermesYaml'
   | 'tomlMcpServers'
+  | 'vibeTomlArray'
   | 'vscodeServers'
   | 'windsurfServerUrl';
 
@@ -35,6 +37,8 @@ export interface AiClientEntry {
   readonly localOpenWeight: boolean;
   readonly mcpApps: boolean;
   readonly recommended: boolean;
+  readonly featuredGroup: FeaturedClientGroup | null;
+  readonly featuredRank: number | null;
   readonly licenseNote: string | null;
   readonly authModes: readonly AiClientAuthMode[];
   readonly recommendedOAuthProvider: string | null;
@@ -49,9 +53,15 @@ export interface AiClientEntry {
   readonly stepsTemplate: readonly string[];
 }
 
+export interface FeaturedClientsConfig {
+  readonly open: readonly string[];
+  readonly closed: readonly string[];
+}
+
 export interface AiClientsRegistry {
   readonly schemaVersion: string;
   readonly checkedAt: string;
+  readonly featured?: FeaturedClientsConfig;
   readonly clients: readonly AiClientEntry[];
 }
 
@@ -99,6 +109,8 @@ export interface RenderedClientRecipe {
   localOpenWeight: boolean;
   mcpApps: boolean;
   recommended: boolean;
+  featuredGroup: FeaturedClientGroup | null;
+  featuredRank: number | null;
   licenseNote: string | null;
   authModes: AiClientAuthMode[];
   recommendedOAuthProvider: string | null;
@@ -117,6 +129,12 @@ export const CHECKED_AT: string;
 export const AI_CLIENTS: readonly AiClientEntry[];
 export const AI_CLIENT_IDS: readonly string[];
 export const CLIENT_TIERS: readonly ClientTier[];
+export const FEATURED_GROUPS: readonly FeaturedClientGroup[];
+export const FEATURED_OPEN_CLIENT_IDS: readonly string[];
+export const FEATURED_CLOSED_CLIENT_IDS: readonly string[];
+export const FEATURED_CLIENT_IDS: readonly string[];
+export const FEATURED_OPEN_CLIENTS: readonly AiClientEntry[];
+export const FEATURED_CLOSED_CLIENTS: readonly AiClientEntry[];
 export const AI_CLIENT_AUTH_MODES: readonly AiClientAuthMode[];
 export const DEFAULT_AI_CONNECTOR_SCOPES: readonly string[];
 
@@ -137,6 +155,9 @@ export function isOAuthProviderId(id: string): boolean;
 export function getOAuthProvider(id: string): OAuthProviderEntry | null;
 export function filterClientsForApp(ids: readonly string[]): AiClientEntry[];
 export function groupClientsByTier<T extends { tier?: ClientTier }>(clients?: readonly T[]): Record<ClientTier, T[]>;
+export function getFeaturedClients<T extends { featuredGroup?: FeaturedClientGroup | null; featuredRank?: number | null }>(
+  clients?: readonly T[],
+): Record<FeaturedClientGroup, T[]>;
 export function groupOAuthProvidersByTier<T extends { tier: OAuthProviderTier }>(
   providers?: readonly T[],
 ): Record<OAuthProviderTier, T[]>;
@@ -149,4 +170,10 @@ export function validateOAuthProvidersRegistry(registry?: OAuthProvidersRegistry
 export function validateRegistry(
   registry?: AiClientsRegistry,
   oauthRegistry?: OAuthProvidersRegistry,
-): { count: number; oauthProviderCount: number; checkedAt: string };
+): {
+  count: number;
+  oauthProviderCount: number;
+  featuredOpenCount: number;
+  featuredClosedCount: number;
+  checkedAt: string;
+};
