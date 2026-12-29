@@ -10,6 +10,7 @@ import {
   AI_CLIENTS,
   CHECKED_AT,
   CLIENT_TIERS,
+  CONFIG_PLATFORMS,
   DEFAULT_AI_CONNECTOR_SCOPES,
   FEATURED_CLIENT_IDS,
   FEATURED_CLOSED_CLIENT_IDS,
@@ -58,9 +59,9 @@ test('registry/ai-clients.json validates with 23 unique non-PRC open-weight-firs
   assert.equal(summary.oauthProviderCount, 15);
   assert.equal(summary.featuredOpenCount, 7);
   assert.equal(summary.featuredClosedCount, 7);
-  assert.equal(summary.checkedAt, '2026-12-27');
-  assert.equal(REGISTRY_VERSION, '1.1.0');
-  assert.equal(CHECKED_AT, '2026-12-27');
+  assert.equal(summary.checkedAt, '2026-12-29');
+  assert.equal(REGISTRY_VERSION, '1.2.0');
+  assert.equal(CHECKED_AT, '2026-12-29');
   assert.equal(AI_CLIENTS.length, 23);
   assert.equal(new Set(AI_CLIENT_IDS).size, 23);
   assert.deepEqual(AI_CLIENT_IDS, [
@@ -156,7 +157,19 @@ test('registry/ai-clients.json validates with 23 unique non-PRC open-weight-firs
     assert.equal(isAllowedAiClient(client.id), true);
     assert.ok(client.authModes.length > 0);
     assert.ok(client.fallbackOAuthProviders.length > 0);
+    if (client.configFormat === 'portal') {
+      assert.equal(client.configPaths, null);
+    } else {
+      assert.ok(client.configPaths && typeof client.configPaths === 'object');
+      assert.equal(Object.isFrozen(client.configPaths), true);
+      for (const platform of CONFIG_PLATFORMS) {
+        assert.equal(typeof client.configPaths[platform], 'string');
+        assert.ok(client.configPaths[platform].length > 0);
+      }
+    }
   }
+  assert.deepEqual(CONFIG_PLATFORMS, ['darwin', 'linux', 'win32']);
+  assert.equal(Object.isFrozen(CONFIG_PLATFORMS), true);
 });
 
 test('aliases resolve legacy cursor/windsurf and split Google/Microsoft vendors without double-counting', () => {
@@ -294,6 +307,44 @@ test('validateRegistry rejects duplicate IDs, alias collisions, OAuth mismatches
   const badFeaturedDup = cloneClients();
   badFeaturedDup.featured.closed[0] = 'hermes';
   assert.throws(() => validateRegistry(badFeaturedDup), /Duplicate featured client id/);
+
+  const badPortalPaths = cloneClients();
+  const boodleIdx = badPortalPaths.clients.findIndex((c) => c.id === 'boodlebox');
+  badPortalPaths.clients[boodleIdx].configPaths = { darwin: '~/.boodle/config.json', linux: null, win32: null };
+  assert.throws(() => validateRegistry(badPortalPaths), /Portal client boodlebox must not define configPaths/);
+
+  const badMissingPlatform = cloneClients();
+  delete badMissingPlatform.clients[0].configPaths.win32;
+  assert.throws(() => validateRegistry(badMissingPlatform), /missing required platform key: win32/);
+
+  const badExtraPlatform = cloneClients();
+  badExtraPlatform.clients[0].configPaths.freebsd = '~/.hermes/config.yaml';
+  assert.throws(() => validateRegistry(badExtraPlatform), /unsupported platform key: freebsd/);
+
+  const badAllNullPaths = cloneClients();
+  badAllNullPaths.clients[0].configPaths = { darwin: null, linux: null, win32: null };
+  assert.throws(() => validateRegistry(badAllNullPaths), /at least one non-null platform template/);
+
+  for (const [platform, badTemplate, pattern] of [
+    ['darwin', '../escape.json', /traversal/],
+    ['linux', '~/./config.json', /traversal/],
+    ['darwin', '/etc/passwd', /portable relative/],
+    ['linux', '~/.config\\app.json', /portable relative/],
+    ['linux', '$HOME/app.json', /disallowed env placeholder/],
+    ['linux', '$XDG_CONFIG_HOME/$OTHER/app.json', /extra "\$"/],
+    ['win32', '%TEMP%\\app.json', /disallowed env placeholder/],
+    ['win32', '%APPDATA%\\%USERPROFILE%\\app.json', /extra "%"/],
+    ['win32', 'C:\\Users\\demo\\app.json', /Windows syntax/],
+    ['win32', '\\\\server\\share\\app.json', /Windows syntax/],
+    ['win32', '.vscode/mcp.json', /Windows syntax/],
+    ['win32', '%APPDATA%\\..\\escape.json', /traversal/],
+    ['darwin', '~/.hermes/config.yaml\0', /control characters/],
+    ['linux', '~/.hermes/bad\uD800.yaml', /control characters/],
+  ]) {
+    const badTpl = cloneClients();
+    badTpl.clients[0].configPaths[platform] = badTemplate;
+    assert.throws(() => validateRegistry(badTpl), pattern, `Expected rejection for ${platform}: ${badTemplate}`);
+  }
 });
 
 test('PRC_BLOCKED_DOMAINS preserves 23 blocked domains and blocks subdomains, .cn, and excluded tokens', () => {
@@ -341,6 +392,12 @@ test('renderClientRecipe renders JSON, TOML, YAML, deeplinks, and auth metadata 
   assert.deepEqual(hermes.authModes, ['oauth21_dcr', 'pairing_code']);
   assert.equal(hermes.featuredGroup, 'open');
   assert.equal(hermes.featuredRank, 1);
+  assert.deepEqual(hermes.configPaths, {
+    darwin: '~/.hermes/config.yaml',
+    linux: '~/.hermes/config.yaml',
+    win32: '%USERPROFILE%\\.hermes\\config.yaml',
+  });
+  assert.notEqual(hermes.configPaths, getClient('hermes')?.configPaths);
 
   const vibe = renderClientRecipe('mistral-vibe', cfg);
   assert.equal(vibe.remoteCli, null);
@@ -426,10 +483,12 @@ test('renderClientRecipe renders JSON, TOML, YAML, deeplinks, and auth metadata 
   const m365 = renderClientRecipe('m365-copilot', cfg);
   assert.equal(m365.stdioCli, null);
   assert.equal(m365.stdioConfig, null);
+  assert.equal(m365.configPaths, null);
 
   const boodlebox = renderClientRecipe('boodlebox', cfg);
   assert.equal(boodlebox.stdioCli, null);
   assert.equal(boodlebox.stdioConfig, null);
+  assert.equal(boodlebox.configPaths, null);
 
   assert.throws(() => renderClientRecipe('claude', { ...cfg, mcpUrl: 'http://demo.example.org/mcp' }), TypeError);
   assert.throws(() => renderClientRecipe('claude', { ...cfg, mcpUrl: 'https://user:pass@demo.example.org/mcp' }), TypeError);

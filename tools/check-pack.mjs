@@ -109,7 +109,7 @@ import {
 import { getClient, getOAuthProvider, isBlockedPrcHost } from '@colorado-startups/ai-application-connectors/registry';
 import clientsJson from '@colorado-startups/ai-application-connectors/registry/ai-clients.json' with { type: 'json' };
 import oauthJson from '@colorado-startups/ai-application-connectors/registry/oauth-providers.json' with { type: 'json' };
-import { removeClientConfig, writeClientConfig } from '@colorado-startups/ai-application-connectors/connect';
+import { detectInstalledClients, removeClientConfig, resolveClientConfigPath, writeClientConfig } from '@colorado-startups/ai-application-connectors/connect';
 import { buildDirectoryPackage, buildServerJson, buildZip, parsePackCli, runPackCli } from '@colorado-startups/ai-application-connectors/pack';
 
 assert.equal(AI_CLIENTS.length, 23);
@@ -134,6 +134,13 @@ assert.equal(oauthJson.providers.length, 15);
 
 assert.equal(typeof writeClientConfig, 'function');
 assert.equal(typeof removeClientConfig, 'function');
+assert.equal(typeof resolveClientConfigPath, 'function');
+assert.equal(typeof detectInstalledClients, 'function');
+assert.equal(
+  resolveClientConfigPath('claude', { platform: 'darwin', homeDir: '/Users/demo' }),
+  '/Users/demo/Library/Application Support/Claude/claude_desktop_config.json',
+);
+assert.equal(resolveClientConfigPath('boodlebox', { platform: 'linux', homeDir: '/home/demo' }), null);
 
 assert.equal(typeof buildZip, 'function');
 assert.equal(typeof buildServerJson, 'function');

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { AI_CLIENTS } from '../registry/index.mjs';
-import { removeClientConfig, writeClientConfig } from './index.mjs';
+import { detectInstalledClients, removeClientConfig, resolveClientConfigPath, writeClientConfig } from './index.mjs';
 
 test('writeClientConfig and removeClientConfig enforce 0600, backups, and format preservation across JSON/TOML/YAML', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-'));
@@ -1459,5 +1459,407 @@ test('YAML writer preserves trailing blank lines for |+ and >+ block scalars at 
     assert.ok(seqTopOut.startsWith('notes:\n  - note: |+ # c  \n      Keep top\nextensions:\n'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('resolveClientConfigPath resolves all 23 clients across darwin, linux, and win32 with env isolation and validation', () => {
+  const darwinOpts = { platform: 'darwin', homeDir: '/Users/alice', cwd: '/Users/alice/work/app', env: {} };
+  const linuxOpts = { platform: 'linux', homeDir: '/home/alice', cwd: '/home/alice/work/app', env: {} };
+  const winOpts = { platform: 'win32', homeDir: 'C:\\Users\\alice', cwd: 'C:\\Users\\alice\\work\\app', env: {} };
+
+  const expected = {
+    hermes: {
+      darwin: '/Users/alice/.hermes/config.yaml',
+      linux: '/home/alice/.hermes/config.yaml',
+      win32: 'C:\\Users\\alice\\.hermes\\config.yaml',
+    },
+    goose: {
+      darwin: '/Users/alice/.config/goose/config.yaml',
+      linux: '/home/alice/.config/goose/config.yaml',
+      win32: 'C:\\Users\\alice\\AppData\\Roaming\\Block\\goose\\config\\config.yaml',
+    },
+    openclaw: {
+      darwin: '/Users/alice/.openclaw/openclaw.json',
+      linux: '/home/alice/.openclaw/openclaw.json',
+      win32: 'C:\\Users\\alice\\.openclaw\\openclaw.json',
+    },
+    openhands: {
+      darwin: '/Users/alice/.openhands/mcp.json',
+      linux: '/home/alice/.openhands/mcp.json',
+      win32: 'C:\\Users\\alice\\.openhands\\mcp.json',
+    },
+    opencode: {
+      darwin: '/Users/alice/.config/opencode/opencode.json',
+      linux: '/home/alice/.config/opencode/opencode.json',
+      win32: 'C:\\Users\\alice\\.config\\opencode\\opencode.json',
+    },
+    'mistral-vibe': {
+      darwin: '/Users/alice/.vibe/config.toml',
+      linux: '/home/alice/.vibe/config.toml',
+      win32: 'C:\\Users\\alice\\.vibe\\config.toml',
+    },
+    kilo: {
+      darwin: '/Users/alice/.config/kilo/kilo.json',
+      linux: '/home/alice/.config/kilo/kilo.json',
+      win32: 'C:\\Users\\alice\\.config\\kilo\\kilo.json',
+    },
+    cline: {
+      darwin: '/Users/alice/.cline/data/settings/cline_mcp_settings.json',
+      linux: '/home/alice/.cline/data/settings/cline_mcp_settings.json',
+      win32: 'C:\\Users\\alice\\.cline\\data\\settings\\cline_mcp_settings.json',
+    },
+    jan: {
+      darwin: '/Users/alice/Library/Application Support/Jan/data/mcp_config.json',
+      linux: '/home/alice/.local/share/Jan/data/mcp_config.json',
+      win32: 'C:\\Users\\alice\\AppData\\Roaming\\Jan\\data\\mcp_config.json',
+    },
+    zed: {
+      darwin: '/Users/alice/.config/zed/settings.json',
+      linux: '/home/alice/.config/zed/settings.json',
+      win32: 'C:\\Users\\alice\\AppData\\Roaming\\Zed\\settings.json',
+    },
+    anythingllm: {
+      darwin: '/Users/alice/Library/Application Support/anythingllm-desktop/storage/plugins/anythingllm_mcp_servers.json',
+      linux: '/home/alice/.config/anythingllm-desktop/storage/plugins/anythingllm_mcp_servers.json',
+      win32: 'C:\\Users\\alice\\AppData\\Roaming\\anythingllm-desktop\\storage\\plugins\\anythingllm_mcp_servers.json',
+    },
+    ollama: {
+      darwin: '/Users/alice/.ollama/mcp_config.json',
+      linux: '/home/alice/.ollama/mcp_config.json',
+      win32: 'C:\\Users\\alice\\.ollama\\mcp_config.json',
+    },
+    lmstudio: {
+      darwin: '/Users/alice/.lmstudio/mcp.json',
+      linux: '/home/alice/.lmstudio/mcp.json',
+      win32: 'C:\\Users\\alice\\.lmstudio\\mcp.json',
+    },
+    boodlebox: { darwin: null, linux: null, win32: null },
+    claude: {
+      darwin: '/Users/alice/Library/Application Support/Claude/claude_desktop_config.json',
+      linux: '/home/alice/.config/Claude/claude_desktop_config.json',
+      win32: 'C:\\Users\\alice\\AppData\\Roaming\\Claude\\claude_desktop_config.json',
+    },
+    gemini: {
+      darwin: '/Users/alice/.gemini/settings.json',
+      linux: '/home/alice/.gemini/settings.json',
+      win32: 'C:\\Users\\alice\\.gemini\\settings.json',
+    },
+    antigravity: {
+      darwin: '/Users/alice/.gemini/antigravity/mcp_config.json',
+      linux: '/home/alice/.gemini/antigravity/mcp_config.json',
+      win32: 'C:\\Users\\alice\\.gemini\\antigravity\\mcp_config.json',
+    },
+    openai: {
+      darwin: '/Users/alice/.codex/config.toml',
+      linux: '/home/alice/.codex/config.toml',
+      win32: 'C:\\Users\\alice\\.codex\\config.toml',
+    },
+    grok: {
+      darwin: '/Users/alice/.grok/config.toml',
+      linux: '/home/alice/.grok/config.toml',
+      win32: 'C:\\Users\\alice\\.grok\\config.toml',
+    },
+    devin: {
+      darwin: '/Users/alice/.config/devin/mcp_config.json',
+      linux: '/home/alice/.config/devin/mcp_config.json',
+      win32: 'C:\\Users\\alice\\.config\\devin\\mcp_config.json',
+    },
+    'github-copilot': {
+      darwin: '/Users/alice/work/app/.vscode/mcp.json',
+      linux: '/home/alice/work/app/.vscode/mcp.json',
+      win32: 'C:\\Users\\alice\\work\\app\\.vscode\\mcp.json',
+    },
+    'm365-copilot': { darwin: null, linux: null, win32: null },
+    kiro: {
+      darwin: '/Users/alice/.kiro/settings/mcp.json',
+      linux: '/home/alice/.kiro/settings/mcp.json',
+      win32: 'C:\\Users\\alice\\.kiro\\settings\\mcp.json',
+    },
+  };
+
+  assert.equal(Object.keys(expected).length, AI_CLIENTS.length);
+  for (const client of AI_CLIENTS) {
+    assert.ok(Object.hasOwn(expected, client.id), `Missing matrix expectation for ${client.id}`);
+    assert.equal(resolveClientConfigPath(client.id, darwinOpts), expected[client.id].darwin);
+    assert.equal(resolveClientConfigPath(client.id, linuxOpts), expected[client.id].linux);
+    assert.equal(resolveClientConfigPath(client.id, winOpts), expected[client.id].win32);
+  }
+
+  // Alias resolution.
+  assert.equal(resolveClientConfigPath('claude-desktop', darwinOpts), expected.claude.darwin);
+  assert.equal(resolveClientConfigPath('windsurf', linuxOpts), expected.antigravity.linux);
+  assert.equal(resolveClientConfigPath('cursor', winOpts), expected.grok.win32);
+  assert.equal(resolveClientConfigPath('vscode', linuxOpts), expected['github-copilot'].linux);
+  assert.equal(resolveClientConfigPath('codex', darwinOpts), expected.openai.darwin);
+  assert.equal(resolveClientConfigPath('vibe', linuxOpts), expected['mistral-vibe'].linux);
+  assert.equal(resolveClientConfigPath('wiqd', darwinOpts), null);
+
+  // XDG overrides and relative-value fallback per XDG spec.
+  assert.equal(
+    resolveClientConfigPath('goose', {
+      platform: 'linux',
+      homeDir: '/home/alice',
+      env: { XDG_CONFIG_HOME: '/opt/xdg/config' },
+    }),
+    '/opt/xdg/config/goose/config.yaml',
+  );
+  assert.equal(
+    resolveClientConfigPath('goose', {
+      platform: 'linux',
+      homeDir: '/home/alice',
+      env: { XDG_CONFIG_HOME: 'relative/config' },
+    }),
+    '/home/alice/.config/goose/config.yaml',
+  );
+  assert.equal(
+    resolveClientConfigPath('jan', {
+      platform: 'linux',
+      homeDir: '/home/alice',
+      env: { XDG_DATA_HOME: '/srv/xdg/data' },
+    }),
+    '/srv/xdg/data/Jan/data/mcp_config.json',
+  );
+  assert.equal(
+    resolveClientConfigPath('jan', {
+      platform: 'linux',
+      homeDir: '/home/alice',
+      env: { XDG_DATA_HOME: '' },
+    }),
+    '/home/alice/.local/share/Jan/data/mcp_config.json',
+  );
+
+  // Windows env overrides (including case-insensitive AppData) and USERPROFILE override.
+  assert.equal(
+    resolveClientConfigPath('claude', {
+      platform: 'win32',
+      homeDir: 'C:\\Users\\alice',
+      env: { AppData: 'D:\\Roaming' },
+    }),
+    'D:\\Roaming\\Claude\\claude_desktop_config.json',
+  );
+  assert.equal(
+    resolveClientConfigPath('hermes', {
+      platform: 'win32',
+      env: { USERPROFILE: 'D:\\Profiles\\alice' },
+    }),
+    'D:\\Profiles\\alice\\.hermes\\config.yaml',
+  );
+
+  // Passing custom homeDir without env must not leak host XDG_CONFIG_HOME.
+  const prevXdg = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = '/leaked/host/xdg';
+  try {
+    assert.equal(
+      resolveClientConfigPath('goose', { platform: 'linux', homeDir: '/home/isolated' }),
+      '/home/isolated/.config/goose/config.yaml',
+    );
+  } finally {
+    if (prevXdg === undefined) {
+      delete process.env.XDG_CONFIG_HOME;
+    } else {
+      process.env.XDG_CONFIG_HOME = prevXdg;
+    }
+  }
+
+  // Negative validation checks.
+  assert.throws(() => resolveClientConfigPath('unknown-client', darwinOpts), TypeError);
+  assert.throws(() => resolveClientConfigPath('deepseek', darwinOpts), TypeError);
+  assert.throws(() => resolveClientConfigPath('claude', { platform: 'freebsd', homeDir: '/home/alice' }), TypeError);
+  assert.throws(() => resolveClientConfigPath('claude', { platform: 'linux', homeDir: 'relative/home' }), TypeError);
+  assert.throws(() => resolveClientConfigPath('claude', { platform: 'win32', homeDir: '/Users/alice' }), TypeError);
+  assert.throws(() => resolveClientConfigPath('boodlebox', { platform: 'linux', homeDir: 'relative/home' }), TypeError);
+  assert.throws(() => resolveClientConfigPath('github-copilot', { platform: 'linux', cwd: 'relative/cwd' }), TypeError);
+  assert.throws(() => resolveClientConfigPath('claude', { platform: 'linux', homeDir: '/home/alice\0' }), TypeError);
+  assert.throws(() => resolveClientConfigPath('goose', { platform: 'linux', homeDir: '/home/alice', env: { XDG_CONFIG_HOME: '/bad\npath' } }), TypeError);
+  assert.throws(() => resolveClientConfigPath('claude', { platform: 'win32', homeDir: 'C:\\Users\\alice', env: { APPDATA: 'relative\\appdata' } }), TypeError);
+  if (process.platform !== 'win32') {
+    assert.throws(() => resolveClientConfigPath('hermes', { platform: 'win32' }), TypeError);
+    assert.throws(() => resolveClientConfigPath('github-copilot', { platform: 'win32' }), TypeError);
+  }
+});
+
+test('connect/paths.mjs performs lstatSync-only inspection with zero read, open, stat, realpath, or write calls', () => {
+  const source = fs.readFileSync(new URL('./paths.mjs', import.meta.url), 'utf8');
+  assert.equal(source.includes('fs.lstatSync'), true);
+  for (const forbidden of [
+    'readFile',
+    'openSync',
+    'statSync',
+    'realpathSync',
+    'writeFile',
+    'mkdirSync',
+    'chmodSync',
+    'unlinkSync',
+    'renameSync',
+    'appendFile',
+    'createReadStream',
+  ]) {
+    assert.equal(
+      source.includes(`fs.${forbidden}`),
+      false,
+      `connect/paths.mjs must not call fs.${forbidden}`,
+    );
+  }
+});
+
+test('detectInstalledClients detects files and dirs without reading contents and refuses symlinks', () => {
+  if (process.platform === 'win32') return;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-detect-'));
+  const homeDir = path.join(root, 'home');
+  const cwd = path.join(root, 'workspace');
+  const xdgConfig = path.join(root, 'xdg-config');
+  const xdgData = path.join(root, 'xdg-data');
+  const externalDir = path.join(root, 'external');
+  fs.mkdirSync(homeDir, { recursive: true });
+  fs.mkdirSync(cwd, { recursive: true });
+  fs.mkdirSync(xdgConfig, { recursive: true });
+  fs.mkdirSync(xdgData, { recursive: true });
+  fs.mkdirSync(externalDir, { recursive: true });
+
+  const unreadablePath = path.join(homeDir, '.hermes', 'config.yaml');
+  try {
+    // 1. Empty dirs -> [] by default, 23 entries with includeMissing.
+    assert.deepEqual(detectInstalledClients({ platform: 'linux', homeDir, cwd, env: { XDG_CONFIG_HOME: xdgConfig, XDG_DATA_HOME: xdgData } }), []);
+    const allEmpty = detectInstalledClients({
+      platform: 'linux',
+      homeDir,
+      cwd,
+      env: { XDG_CONFIG_HOME: xdgConfig, XDG_DATA_HOME: xdgData },
+      includeMissing: true,
+    });
+    assert.equal(allEmpty.length, 23);
+    assert.equal(allEmpty.filter((e) => e.reason === 'portal_only').length, 2);
+    assert.equal(allEmpty.filter((e) => e.reason === 'missing').length, 21);
+
+    // 2. Unreadable 0o000 config file is detected without reading contents.
+    fs.mkdirSync(path.dirname(unreadablePath), { recursive: true });
+    fs.writeFileSync(unreadablePath, 'secret: must-not-be-read\n', { mode: 0o000 });
+
+    // 3. Existing config dir without file -> installed: true, reason: 'config_dir'.
+    fs.mkdirSync(path.join(xdgConfig, 'goose'), { recursive: true });
+
+    // 4. Directory at config file path -> invalid_target.
+    fs.mkdirSync(path.join(homeDir, '.lmstudio', 'mcp.json'), { recursive: true });
+
+    // 5. Regular file at config dir path -> invalid_target.
+    fs.mkdirSync(path.join(homeDir, '.ollama'), { recursive: true });
+    fs.writeFileSync(path.join(homeDir, '.ollama', 'mcp_config.json'), 'ok');
+
+    // Replace .ollama dir test with a file at .openclaw so parent is not a directory.
+    fs.writeFileSync(path.join(homeDir, '.openclaw'), 'not-a-dir');
+
+    // 6. Workspace-relative .vscode/mcp.json for github-copilot.
+    fs.mkdirSync(path.join(cwd, '.vscode'), { recursive: true });
+    fs.writeFileSync(path.join(cwd, '.vscode', 'mcp.json'), '{}');
+
+    // 7. Symlinked config file, dangling symlink config file, and symlinked config dir.
+    const realTarget = path.join(externalDir, 'real.json');
+    fs.writeFileSync(realTarget, '{}');
+    fs.mkdirSync(path.join(homeDir, '.openhands'), { recursive: true });
+    fs.symlinkSync(realTarget, path.join(homeDir, '.openhands', 'mcp.json'));
+
+    fs.mkdirSync(path.join(homeDir, '.codex'), { recursive: true });
+    fs.symlinkSync(path.join(externalDir, 'does-not-exist.toml'), path.join(homeDir, '.codex', 'config.toml'));
+
+    const realDirTarget = path.join(externalDir, 'grok-real');
+    fs.mkdirSync(realDirTarget, { recursive: true });
+    fs.writeFileSync(path.join(realDirTarget, 'config.toml'), '');
+    fs.symlinkSync(realDirTarget, path.join(homeDir, '.grok'));
+
+    // 8. Darwin path detection with real Claude dir.
+    const darwinClaudeDir = path.join(homeDir, 'Library', 'Application Support', 'Claude');
+    fs.mkdirSync(darwinClaudeDir, { recursive: true });
+    fs.writeFileSync(path.join(darwinClaudeDir, 'claude_desktop_config.json'), '{}');
+
+    const detectedLinux = detectInstalledClients({
+      platform: 'linux',
+      homeDir,
+      cwd,
+      env: { XDG_CONFIG_HOME: xdgConfig, XDG_DATA_HOME: xdgData },
+      includeMissing: true,
+    });
+    const byId = new Map(detectedLinux.map((e) => [e.id, e]));
+
+    assert.equal(byId.get('hermes')?.installed, true);
+    assert.equal(byId.get('hermes')?.configExists, true);
+    assert.equal(byId.get('hermes')?.reason, 'config_file');
+
+    assert.equal(byId.get('goose')?.installed, true);
+    assert.equal(byId.get('goose')?.configExists, false);
+    assert.equal(byId.get('goose')?.configDirExists, true);
+    assert.equal(byId.get('goose')?.reason, 'config_dir');
+
+    assert.equal(byId.get('github-copilot')?.installed, true);
+    assert.equal(byId.get('github-copilot')?.reason, 'config_file');
+
+    assert.equal(byId.get('lmstudio')?.installed, false);
+    assert.equal(byId.get('lmstudio')?.reason, 'invalid_target');
+
+    assert.equal(byId.get('openclaw')?.installed, false);
+    assert.equal(byId.get('openclaw')?.reason, 'invalid_target');
+
+    for (const symId of ['openhands', 'openai', 'grok']) {
+      assert.equal(byId.get(symId)?.installed, false, `${symId} must not be treated as installed`);
+      assert.equal(byId.get(symId)?.symlinkRefused, true, `${symId} must flag symlinkRefused`);
+      assert.equal(byId.get(symId)?.reason, 'symlink_refused', `${symId} must report symlink_refused`);
+    }
+
+    const detectedLinuxOnlyInstalled = detectInstalledClients({
+      platform: 'linux',
+      homeDir,
+      cwd,
+      env: { XDG_CONFIG_HOME: xdgConfig, XDG_DATA_HOME: xdgData },
+    });
+    assert.deepEqual(
+      detectedLinuxOnlyInstalled.map((e) => e.id).sort(),
+      ['github-copilot', 'goose', 'hermes', 'ollama'],
+    );
+
+    // 9. Symlinked intermediate ancestor directory (.config -> externalDir) refuses all clients under it.
+    fs.symlinkSync(externalDir, path.join(homeDir, '.config'));
+    const ancestorRefused = detectInstalledClients({
+      platform: 'linux',
+      homeDir,
+      cwd,
+      env: {},
+      clientIds: ['zed', 'claude-desktop', 'hermes'],
+      includeMissing: true,
+    });
+    const ancById = new Map(ancestorRefused.map((e) => [e.id, e]));
+    assert.equal(ancById.get('zed')?.symlinkRefused, true);
+    assert.equal(ancById.get('zed')?.reason, 'symlink_refused');
+    assert.equal(ancById.get('claude')?.symlinkRefused, true);
+    assert.equal(ancById.get('claude')?.reason, 'symlink_refused');
+    assert.equal(ancById.get('hermes')?.installed, true);
+
+    // 10. Darwin detection + end-to-end resolve -> writeClientConfig -> detectInstalledClients.
+    const geminiPath = resolveClientConfigPath('gemini', { platform: 'darwin', homeDir, env: {} });
+    assert.ok(geminiPath);
+    writeClientConfig({
+      filePath: geminiPath,
+      clientId: 'gemini',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const darwinDetected = detectInstalledClients({
+      platform: 'darwin',
+      homeDir,
+      cwd,
+      env: {},
+      clientIds: ['claude', 'gemini', 'boodlebox'],
+    });
+    assert.deepEqual(darwinDetected.map((e) => e.id), ['claude', 'gemini']);
+
+    // 11. Guardrails: PRC-blocked clientId and mismatched host OS family.
+    assert.throws(() => detectInstalledClients({ platform: 'linux', homeDir, clientIds: ['deepseek'] }), /China-hosted/);
+    assert.throws(() => detectInstalledClients({ platform: 'win32', homeDir: 'C:\\Users\\alice' }), /cannot inspect win32/);
+  } finally {
+    try {
+      fs.chmodSync(unreadablePath, 0o600);
+    } catch {
+      // Ignore if file was not created.
+    }
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
