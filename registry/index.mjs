@@ -55,6 +55,7 @@ export const OAUTH_PROVIDER_IDS = Object.freeze(OAUTH_PROVIDERS.map((provider) =
 
 export const CLIENT_TIERS = Object.freeze(['oss-team', 'oss-local', 'everyday', 'ide']);
 export const FEATURED_GROUPS = Object.freeze(['open', 'closed']);
+export const CONFIG_PLATFORMS = Object.freeze(['darwin', 'linux', 'win32']);
 export const AI_CLIENT_AUTH_MODES = Object.freeze(['oauth21_dcr', 'pairing_code']);
 export const DEFAULT_AI_CONNECTOR_SCOPES = Object.freeze(['mcp:read', 'mcp:tools']);
 export const OAUTH_PROVIDER_TIERS = Object.freeze(['featured', 'ai-app', 'community']);
@@ -130,6 +131,12 @@ export const PRC_BLOCKED_DOMAINS = Object.freeze([
 ]);
 
 const VALID_CONFIG_FORMATS = new Set(['json', 'toml', 'yaml', 'portal']);
+const VALID_CONFIG_PLATFORMS = new Set(CONFIG_PLATFORMS);
+const ALLOWED_POSIX_PATH_VARS = new Set(['XDG_CONFIG_HOME', 'XDG_DATA_HOME']);
+const ALLOWED_WIN32_PATH_VARS = new Set(['APPDATA', 'LOCALAPPDATA', 'USERPROFILE']);
+const POSIX_VAR_PREFIX_RE = /^\$([A-Z0-9_]+)\//;
+const WIN32_VAR_PREFIX_RE = /^%([A-Z0-9_]+)%\\/;
+const WIN32_DRIVE_PREFIX_RE = /^[A-Za-z]:/;
 const VALID_TRANSPORTS = new Set(['streamable-http', 'stdio']);
 const VALID_TIERS = new Set(CLIENT_TIERS);
 const VALID_FEATURED_GROUPS = new Set(FEATURED_GROUPS);
@@ -525,6 +532,96 @@ export function groupOAuthProvidersByTier(providers = OAUTH_PROVIDERS) {
   return groups;
 }
 
+function validateConfigPathTemplate(template, platform, clientId) {
+  if (template === null) return;
+  if (typeof template !== 'string' || !template.trim() || template !== template.trim() || hasControlOrLoneSurrogate(template)) {
+    throw new TypeError(`Client ${clientId} configPaths.${platform} must be null or a non-empty trimmed string without control characters`);
+  }
+  if (platform === 'darwin' || platform === 'linux') {
+    if (template.includes('\\') || template.startsWith('/') || template.includes('%')) {
+      throw new TypeError(`Client ${clientId} configPaths.${platform} must use portable relative, ~/, or XDG POSIX syntax`);
+    }
+    let remainder = template;
+    if (template.startsWith('$')) {
+      const match = POSIX_VAR_PREFIX_RE.exec(template);
+      if (!match || !ALLOWED_POSIX_PATH_VARS.has(match[1])) {
+        throw new TypeError(`Client ${clientId} configPaths.${platform} uses disallowed env placeholder: ${template}`);
+      }
+      remainder = template.slice(match[0].length);
+      if (remainder.includes('$')) {
+        throw new TypeError(`Client ${clientId} configPaths.${platform} contains extra "$" placeholder syntax`);
+      }
+    } else if (template.includes('$')) {
+      throw new TypeError(`Client ${clientId} configPaths.${platform} contains disallowed "$" placeholder syntax`);
+    } else if (template.startsWith('~')) {
+      if (!template.startsWith('~/')) {
+        throw new TypeError(`Client ${clientId} configPaths.${platform} must use "~/" prefix`);
+      }
+      remainder = template.slice(2);
+    }
+    const segments = remainder.split('/');
+    if (segments.length === 0 || segments.some((seg) => !seg || seg === '.' || seg === '..')) {
+      throw new TypeError(`Client ${clientId} configPaths.${platform} contains invalid or traversal path segment: ${template}`);
+    }
+    return;
+  }
+
+  if (template.includes('/') || template.startsWith('\\') || WIN32_DRIVE_PREFIX_RE.test(template) || template.includes('$')) {
+    throw new TypeError(`Client ${clientId} configPaths.win32 must use portable relative, ~\\, or %VAR%\\ Windows syntax`);
+  }
+  let remainder = template;
+  if (template.startsWith('%')) {
+    const match = WIN32_VAR_PREFIX_RE.exec(template);
+    if (!match || !ALLOWED_WIN32_PATH_VARS.has(match[1])) {
+      throw new TypeError(`Client ${clientId} configPaths.win32 uses disallowed env placeholder: ${template}`);
+    }
+    remainder = template.slice(match[0].length);
+    if (remainder.includes('%')) {
+      throw new TypeError(`Client ${clientId} configPaths.win32 contains extra "%" placeholder syntax`);
+    }
+  } else if (template.includes('%')) {
+    throw new TypeError(`Client ${clientId} configPaths.win32 contains disallowed "%" placeholder syntax`);
+  } else if (template.startsWith('~')) {
+    if (!template.startsWith('~\\')) {
+      throw new TypeError(`Client ${clientId} configPaths.win32 must use "~\\" prefix`);
+    }
+    remainder = template.slice(2);
+  }
+  const segments = remainder.split('\\');
+  if (segments.length === 0 || segments.some((seg) => !seg || seg === '.' || seg === '..')) {
+    throw new TypeError(`Client ${clientId} configPaths.win32 contains invalid or traversal path segment: ${template}`);
+  }
+}
+
+function validateConfigPaths(configPaths, configFormat, clientId) {
+  if (configPaths === undefined || configPaths === null) return;
+  if (configFormat === 'portal') {
+    throw new TypeError(`Portal client ${clientId} must not define configPaths`);
+  }
+  if (!isPlainObject(configPaths)) {
+    throw new TypeError(`Client ${clientId} configPaths must be null or an object with darwin, linux, and win32 keys`);
+  }
+  for (const key of Object.keys(configPaths)) {
+    if (!VALID_CONFIG_PLATFORMS.has(key)) {
+      throw new TypeError(`Client ${clientId} configPaths contains unsupported platform key: ${key}`);
+    }
+  }
+  let nonNullCount = 0;
+  for (const platform of CONFIG_PLATFORMS) {
+    if (!Object.hasOwn(configPaths, platform)) {
+      throw new TypeError(`Client ${clientId} configPaths missing required platform key: ${platform}`);
+    }
+    const template = configPaths[platform];
+    validateConfigPathTemplate(template, platform, clientId);
+    if (template !== null) {
+      nonNullCount += 1;
+    }
+  }
+  if (nonNullCount === 0) {
+    throw new TypeError(`Client ${clientId} configPaths must specify at least one non-null platform template`);
+  }
+}
+
 function validateClientEntry(client, knownOAuthIds = DEFAULT_OAUTH_LOOKUP) {
   if (!isPlainObject(client) || typeof client.id !== 'string' || !SLUG_RE.test(client.id)) {
     throw new TypeError(`Invalid client id: ${client?.id}`);
@@ -547,6 +644,7 @@ function validateClientEntry(client, knownOAuthIds = DEFAULT_OAUTH_LOOKUP) {
   if (!VALID_CONFIG_FORMATS.has(client.configFormat)) {
     throw new TypeError(`Client ${client.id} has invalid configFormat: ${client.configFormat}`);
   }
+  validateConfigPaths(client.configPaths, client.configFormat, client.id);
   if (!VALID_REMOTE_KINDS.has(client.remoteConfigKind)) {
     throw new TypeError(`Client ${client.id} has invalid remoteConfigKind: ${client.remoteConfigKind}`);
   }
@@ -774,6 +872,7 @@ export function renderClientRecipe(clientOrId, appConfig) {
     id: client.id,
     name: client.name,
     configPath: client.configPath,
+    configPaths: client.configPaths ? { ...client.configPaths } : null,
     configFormat: client.configFormat,
     docUrl: client.docUrl,
     checkedAt: client.checkedAt,

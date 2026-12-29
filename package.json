@@ -39,6 +39,7 @@
     "registry/oauth-providers.json",
     "connect/index.mjs",
     "connect/index.d.ts",
+    "connect/paths.mjs",
     "connect/writer.mjs",
     "pack/index.mjs",
     "pack/index.d.ts",

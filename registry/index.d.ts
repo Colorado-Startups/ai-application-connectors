@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export type ClientConfigFormat = 'json' | 'toml' | 'yaml' | 'portal';
+export type ConfigPlatform = 'darwin' | 'linux' | 'win32';
+export interface ClientConfigPaths {
+  readonly darwin: string | null;
+  readonly linux: string | null;
+  readonly win32: string | null;
+}
 export type ClientTransport = 'streamable-http' | 'stdio';
 export type ClientTier = 'oss-team' | 'oss-local' | 'everyday' | 'ide';
 export type FeaturedClientGroup = 'open' | 'closed';
@@ -31,6 +37,7 @@ export interface AiClientEntry {
   readonly aliases: readonly string[];
   readonly name: string;
   readonly configPath: string;
+  readonly configPaths?: ClientConfigPaths | null;
   readonly configFormat: ClientConfigFormat;
   readonly transports: readonly ClientTransport[];
   readonly storeSafe: boolean;
@@ -103,6 +110,7 @@ export interface RenderedClientRecipe {
   id: string;
   name: string;
   configPath: string;
+  configPaths: ClientConfigPaths | null;
   configFormat: ClientConfigFormat;
   docUrl: string;
   checkedAt: string;
@@ -132,6 +140,7 @@ export const AI_CLIENTS: readonly AiClientEntry[];
 export const AI_CLIENT_IDS: readonly string[];
 export const CLIENT_TIERS: readonly ClientTier[];
 export const FEATURED_GROUPS: readonly FeaturedClientGroup[];
+export const CONFIG_PLATFORMS: readonly ConfigPlatform[];
 export const FEATURED_OPEN_CLIENT_IDS: readonly string[];
 export const FEATURED_CLOSED_CLIENT_IDS: readonly string[];
 export const FEATURED_CLIENT_IDS: readonly string[];

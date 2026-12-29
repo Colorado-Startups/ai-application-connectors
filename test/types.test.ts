@@ -3,6 +3,7 @@
 
 import {
   AI_CLIENTS,
+  CONFIG_PLATFORMS,
   FEATURED_CLIENT_IDS,
   FEATURED_CLOSED_CLIENT_IDS,
   FEATURED_CLOSED_CLIENTS,
@@ -24,6 +25,8 @@ import {
   validateOAuthProvidersRegistry,
   validateRegistry,
   type AiClientEntry,
+  type ClientConfigPaths,
+  type ConfigPlatform,
   type FeaturedClientGroup,
   type OAuthProviderEntry,
   type RemoteConfigKind,
@@ -31,8 +34,14 @@ import {
 } from '@colorado-startups/ai-application-connectors';
 
 import {
+  detectInstalledClients,
   removeClientConfig,
+  resolveClientConfigPath,
   writeClientConfig,
+  type ClientDetectionReason,
+  type DetectInstalledClientsOptions,
+  type DetectedClientEntry,
+  type ResolveClientConfigPathOptions,
   type WritableConfigFormat,
   type WriteClientConfigOptions,
 } from '@colorado-startups/ai-application-connectors/connect';
@@ -101,6 +110,19 @@ const connectFormat: WritableConfigFormat = 'json';
 void connectFormat;
 void writeClientConfig;
 void removeClientConfig;
+const platformCheck: ConfigPlatform = CONFIG_PLATFORMS[0] ?? 'linux';
+const pathsOpts: ResolveClientConfigPathOptions = { platform: platformCheck, homeDir: '/home/demo', cwd: '/home/demo/app', env: {} };
+const resolvedPathCheck: string | null = resolveClientConfigPath('claude', pathsOpts);
+void resolvedPathCheck;
+const detectOpts: DetectInstalledClientsOptions = { ...pathsOpts, clientIds: ['claude'], includeMissing: true };
+const detectedEntries: DetectedClientEntry[] = detectInstalledClients(detectOpts);
+const reasonCheck: ClientDetectionReason | undefined = detectedEntries[0]?.reason;
+void reasonCheck;
+const clientPathsCheck: ClientConfigPaths | null | undefined = firstClient?.configPaths;
+void clientPathsCheck;
+// @ts-expect-error platform must be darwin, linux, or win32
+const invalidPlatformOpts: ResolveClientConfigPathOptions = { platform: 'freebsd' };
+void invalidPlatformOpts;
 const toolCheck: PackToolDefinition = {
   name: 'demo_tool',
   description: 'Demo read-only tool.',
