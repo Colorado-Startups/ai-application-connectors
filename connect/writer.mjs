@@ -12,6 +12,8 @@ const DARWIN_SYSTEM_SYMLINKS = new Set(['/var', '/tmp', '/etc']);
 
 const JSON_KINDS = Object.freeze({
   mcpServers: { path: ['mcpServers'], rootKey: 'mcpServers', mode: 'url' },
+  geminiHttpUrl: { path: ['mcpServers'], rootKey: 'mcpServers', mode: 'httpUrl' },
+  clineStreamableHttp: { path: ['mcpServers'], rootKey: 'mcpServers', mode: 'clineStreamableHttp' },
   anythingllmMcp: { path: ['mcpServers'], rootKey: 'mcpServers', mode: 'anythingllm' },
   openclawMcp: { path: ['mcp', 'servers'], rootKey: 'mcp', mode: 'openclaw' },
   windsurfServerUrl: { path: ['mcpServers'], rootKey: 'mcpServers', mode: 'serverUrl' },
@@ -19,6 +21,31 @@ const JSON_KINDS = Object.freeze({
   opencodeMcp: { path: ['mcp'], rootKey: 'mcp', mode: 'opencode' },
   vscodeServers: { path: ['servers'], rootKey: 'servers', mode: 'vscode' },
 });
+
+const TOML_KINDS = new Set(['tomlMcpServers', 'vibeTomlArray']);
+const YAML_KINDS = new Set(['gooseYaml', 'hermesYaml']);
+
+function assertValidFormatAndKind(format, remoteConfigKind) {
+  if (format === 'json') {
+    if (!Object.hasOwn(JSON_KINDS, remoteConfigKind)) {
+      throw new TypeError(`Incompatible remoteConfigKind "${remoteConfigKind}" for format "json"`);
+    }
+    return;
+  }
+  if (format === 'toml') {
+    if (!TOML_KINDS.has(remoteConfigKind)) {
+      throw new TypeError(`Incompatible remoteConfigKind "${remoteConfigKind}" for format "toml"`);
+    }
+    return;
+  }
+  if (format === 'yaml') {
+    if (!YAML_KINDS.has(remoteConfigKind)) {
+      throw new TypeError(`Incompatible remoteConfigKind "${remoteConfigKind}" for format "yaml"`);
+    }
+    return;
+  }
+  throw new TypeError(`Unsupported config format: ${format}`);
+}
 
 function checkSymlinkIfExists(candidate) {
   let st;
@@ -68,13 +95,28 @@ function writeAtomic0600(targetPath, content) {
   const tmpName = `.ai-connectors-${process.pid}-${crypto.randomBytes(6).toString('hex')}.tmp`;
   const tmpPath = path.join(dir, tmpName);
   const fd = fs.openSync(tmpPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600);
+  let fdClosed = false;
   try {
     fs.writeFileSync(fd, content, { encoding: 'utf8' });
     fs.fchmodSync(fd, 0o600);
-  } finally {
+    fdClosed = true;
     fs.closeSync(fd);
+    fs.renameSync(tmpPath, targetPath);
+  } catch (err) {
+    if (!fdClosed) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // Preserve original write/chmod failure.
+      }
+    }
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch {
+      // Ignore ENOENT and preserve original failure even if temp cleanup fails.
+    }
+    throw err;
   }
-  fs.renameSync(tmpPath, targetPath);
 }
 
 function enforceMode0600(resolvedPath) {
@@ -209,6 +251,10 @@ function jsonEntryForKind(kind, url) {
     case 'mcpServers':
     case 'zedContextServers':
       return { url };
+    case 'geminiHttpUrl':
+      return { httpUrl: url };
+    case 'clineStreamableHttp':
+      return { type: 'streamableHttp', url };
     case 'anythingllmMcp':
       return { type: 'streamable', url };
     case 'openclawMcp':
@@ -1482,6 +1528,9 @@ function yamlEntryLinesForKind(kind, slug, name, url, childIndent = '  ') {
 }
 
 function upsertYamlConfig(existingRaw, kind, slug, name, url) {
+  if (!YAML_KINDS.has(kind)) {
+    throw new TypeError(`Unsupported YAML remoteConfigKind: ${kind}`);
+  }
   const rootKey = kind === 'hermesYaml' ? 'mcp_servers' : 'extensions';
   if (existingRaw === null || !existingRaw.trim()) {
     return [`${rootKey}:`, ...yamlEntryLinesForKind(kind, slug, name, url, '  '), ''].join('\n');
@@ -1529,6 +1578,9 @@ function upsertYamlConfig(existingRaw, kind, slug, name, url) {
 }
 
 function removeYamlConfig(existingRaw, kind, slug) {
+  if (!YAML_KINDS.has(kind)) {
+    throw new TypeError(`Unsupported YAML remoteConfigKind: ${kind}`);
+  }
   const rootKey = kind === 'hermesYaml' ? 'mcp_servers' : 'extensions';
   if (existingRaw === null) {
     return { changed: false, content: null };
@@ -1589,6 +1641,9 @@ export function writeClientConfig(opts) {
     if (recipe.configFormat === 'portal') {
       throw new TypeError(`Client ${entry.id} uses portal UI and cannot be written as a local config file`);
     }
+    if (opts.format && opts.format !== entry.configFormat) {
+      throw new TypeError(`Format "${opts.format}" does not match client "${entry.id}" format "${entry.configFormat}"`);
+    }
     format = entry.configFormat;
     remoteConfigKind = opts.remoteConfigKind || entry.remoteConfigKind;
   } else {
@@ -1624,6 +1679,7 @@ export function writeClientConfig(opts) {
   if (!SLUG_RE.test(safeSlug)) {
     throw new TypeError(`Invalid slug: ${safeSlug}`);
   }
+  assertValidFormatAndKind(format, remoteConfigKind);
 
   const existingRaw = readExisting(resolvedPath);
   let nextContent;
@@ -1679,12 +1735,16 @@ export function removeClientConfig(opts) {
     if (entry.configFormat === 'portal') {
       throw new TypeError(`Client ${entry.id} uses portal UI and has no local config file`);
     }
-    format = format || entry.configFormat;
+    if (format && format !== entry.configFormat) {
+      throw new TypeError(`Format "${format}" does not match client "${entry.id}" format "${entry.configFormat}"`);
+    }
+    format = entry.configFormat;
     remoteConfigKind = remoteConfigKind || entry.remoteConfigKind;
   }
   format = format || 'json';
   remoteConfigKind = remoteConfigKind
     || (format === 'toml' ? 'tomlMcpServers' : format === 'yaml' ? 'gooseYaml' : 'mcpServers');
+  assertValidFormatAndKind(format, remoteConfigKind);
 
   const existingRaw = readExisting(resolvedPath);
   if (existingRaw === null) {

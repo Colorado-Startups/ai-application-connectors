@@ -13,6 +13,8 @@ export type OAuthClientAuthMethod =
   | 'pkce_public_or_basic';
 export type RemoteConfigKind =
   | 'mcpServers'
+  | 'geminiHttpUrl'
+  | 'clineStreamableHttp'
   | 'anythingllmMcp'
   | 'openclawMcp'
   | 'zedContextServers'

@@ -26,6 +26,7 @@ import {
   type AiClientEntry,
   type FeaturedClientGroup,
   type OAuthProviderEntry,
+  type RemoteConfigKind,
   type RenderedClientRecipe,
 } from '@colorado-startups/ai-application-connectors';
 
@@ -69,6 +70,10 @@ if (firstClient && firstProvider) {
 
 const featuredGroupCheck: FeaturedClientGroup = 'open';
 void featuredGroupCheck;
+const geminiKindCheck: RemoteConfigKind = 'geminiHttpUrl';
+const clineKindCheck: RemoteConfigKind = 'clineStreamableHttp';
+void geminiKindCheck;
+void clineKindCheck;
 void FEATURED_GROUPS;
 void FEATURED_OPEN_CLIENT_IDS;
 void FEATURED_CLOSED_CLIENT_IDS;

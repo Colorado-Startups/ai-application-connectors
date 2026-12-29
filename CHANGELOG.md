@@ -8,6 +8,16 @@ All notable changes to `@colorado-startups/ai-application-connectors` are record
 - Starting at `1.0.0`: follows [Semantic Versioning 2.0.0](https://semver.org/).
 - Git release tags use the form `vX.Y.Z` and must match `package.json` `version`.
 
+## [0.1.1] - 2026-12-29
+
+Patch release fixing Streamable HTTP config output for Gemini CLI and Cline (`#29`) and format/kind validation plus temp-file cleanup in `./connect` (`#14`).
+
+### Fixed
+
+- **Gemini CLI and Cline Streamable HTTP configs (`#29`)**: Added `geminiHttpUrl` (`{ "httpUrl": "<mcpUrl>" }`) for `gemini` and `clineStreamableHttp` (`{ "type": "streamableHttp", "url": "<mcpUrl>" }`) for `cline` across `registry/ai-clients.json`, `registry/index.{mjs,d.ts}`, and `connect/writer.mjs`, preserving `stdio` rendering (`command: "npx"`).
+- **Format/kind mismatch guards (`#14`)**: Validated `remoteConfigKind` against `format` in `writeClientConfig` and `removeClientConfig` (`JSON_KINDS` for `json`, `tomlMcpServers`/`vibeTomlArray` for `toml`, `gooseYaml`/`hermesYaml` for `yaml`), throwing `TypeError` on mismatches or `clientId`/`format` conflicts before reading or writing disk.
+- **Atomic write cleanup (`#14`)**: Closed open descriptors on error and unlinked `.ai-connectors-*.tmp` files (ignoring `ENOENT`) inside `writeAtomic0600` when `writeFileSync`, `fchmodSync`, or `renameSync` throws.
+
 ## [0.1.0] - 2026-12-28
 
 Initial release covering the canonical 23-app registry (with locked Top 7 open/closed metadata), atomic config writers, deterministic MCP packagers, CLI `bin`, and OIDC trusted publishing workflow.
