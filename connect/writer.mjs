@@ -99,8 +99,8 @@ function writeAtomic0600(targetPath, content) {
   try {
     fs.writeFileSync(fd, content, { encoding: 'utf8' });
     fs.fchmodSync(fd, 0o600);
-    fs.closeSync(fd);
     fdClosed = true;
+    fs.closeSync(fd);
     fs.renameSync(tmpPath, targetPath);
   } catch (err) {
     if (!fdClosed) {
@@ -112,10 +112,8 @@ function writeAtomic0600(targetPath, content) {
     }
     try {
       fs.unlinkSync(tmpPath);
-    } catch (unlinkErr) {
-      if (!unlinkErr || unlinkErr.code !== 'ENOENT') {
-        // Preserve original failure even if temp cleanup fails.
-      }
+    } catch {
+      // Ignore ENOENT and preserve original failure even if temp cleanup fails.
     }
     throw err;
   }

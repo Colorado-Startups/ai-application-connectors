@@ -1246,6 +1246,34 @@ test('writeAtomic0600 unlinks temp files when writeFileSync, fchmodSync, or rena
       assert.deepEqual(leftovers, [], `expected no temp files after ${method} failure`);
       assert.equal(fs.existsSync(target), false);
     }
+
+    // If closeSync throws after releasing the descriptor, cleanup must not retry closeSync.
+    const closeSentinel = new Error('simulated closeSync EIO after release');
+    let closeCalls = 0;
+    const origCloseSync = fs.closeSync.bind(fs);
+    const closeMock = t.mock.method(fs, 'closeSync', (fd) => {
+      closeCalls += 1;
+      origCloseSync(fd);
+      throw closeSentinel;
+    });
+    try {
+      assert.throws(
+        () => writeClientConfig({
+          filePath: target,
+          clientId: 'claude',
+          slug: 'demo-srv',
+          name: 'Demo Server',
+          mcpUrl: 'https://demo.example.org/mcp',
+        }),
+        (err) => err === closeSentinel,
+      );
+    } finally {
+      closeMock.mock.restore();
+    }
+    assert.equal(closeCalls, 1, 'closeSync must not be retried after throwing');
+    const closeLeftovers = fs.readdirSync(dir).filter((name) => name.startsWith('.ai-connectors-') && name.endsWith('.tmp'));
+    assert.deepEqual(closeLeftovers, [], 'expected no temp files after closeSync failure');
+    assert.equal(fs.existsSync(target), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
