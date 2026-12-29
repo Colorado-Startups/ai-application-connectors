@@ -13,7 +13,6 @@ export interface WriteClientConfigOptions {
   format?: WritableConfigFormat;
   remoteConfigKind?: RemoteConfigKind;
   backup?: boolean;
-  stdioPackage?: string | null;
 }
 
 export interface RemoveClientConfigOptions {

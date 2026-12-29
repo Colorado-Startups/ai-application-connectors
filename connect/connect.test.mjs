@@ -1278,3 +1278,158 @@ test('writeAtomic0600 unlinks temp files when writeFileSync, fchmodSync, or rena
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('writeClientConfig rejects non-empty stdioPackage without modifying disk', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-stdio-'));
+  try {
+    const missingPath = path.join(dir, 'missing.json');
+    assert.throws(
+      () => writeClientConfig({
+        filePath: missingPath,
+        clientId: 'claude',
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        mcpUrl: 'https://demo.example.org/mcp',
+        stdioPackage: '@example/demo',
+      }),
+      (err) => err instanceof TypeError && /stdioPackage/.test(err.message),
+    );
+    assert.equal(fs.existsSync(missingPath), false);
+
+    const existingPath = path.join(dir, 'existing.json');
+    const initial = '{"mcpServers":{}}\n';
+    fs.writeFileSync(existingPath, initial);
+    for (const stdioPackage of ['@example/demo', '   ']) {
+      assert.throws(
+        () => writeClientConfig({
+          filePath: existingPath,
+          format: 'json',
+          slug: 'demo-srv',
+          name: 'Demo Server',
+          mcpUrl: 'https://demo.example.org/mcp',
+          stdioPackage,
+        }),
+        (err) => err instanceof TypeError && /stdioPackage/.test(err.message),
+      );
+      assert.equal(fs.readFileSync(existingPath, 'utf8'), initial);
+    }
+
+    for (const stdioPackage of [null, undefined, '']) {
+      const target = path.join(dir, `ok-${String(stdioPackage)}.json`);
+      const written = writeClientConfig({
+        filePath: target,
+        clientId: 'claude',
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        mcpUrl: 'https://demo.example.org/mcp',
+        ...(stdioPackage === undefined ? {} : { stdioPackage }),
+      });
+      assert.equal(written.changed, true);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('YAML writer preserves trailing blank lines for |+ and >+ block scalars at EOF and inside sections', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-yaml-block-'));
+  try {
+    // 1. EOF |+ with existing section (goose and hermes).
+    for (const [clientId, rootKey] of [['goose', 'extensions'], ['hermes', 'mcp_servers']]) {
+      const target = path.join(dir, `eof-${clientId}.yaml`);
+      fs.writeFileSync(target, `${rootKey}:\n  demo-mcp:\n    enabled: true\nprompt: |+\n  Keep this\n\n`);
+      const first = writeClientConfig({
+        filePath: target,
+        clientId,
+        slug: 'demo-mcp',
+        name: 'Demo MCP',
+        mcpUrl: 'https://demo.example.org/mcp',
+      });
+      assert.equal(first.changed, true);
+      const afterWrite = fs.readFileSync(target, 'utf8');
+      assert.ok(afterWrite.endsWith('prompt: |+\n  Keep this\n\n'));
+
+      const noop = writeClientConfig({
+        filePath: target,
+        clientId,
+        slug: 'demo-mcp',
+        name: 'Demo MCP',
+        mcpUrl: 'https://demo.example.org/mcp',
+      });
+      assert.equal(noop.changed, false);
+
+      const rm = removeClientConfig({ filePath: target, clientId, slug: 'demo-mcp' });
+      assert.equal(rm.changed, true);
+      assert.equal(fs.readFileSync(target, 'utf8'), `${rootKey}:\nprompt: |+\n  Keep this\n\n`);
+    }
+
+    // 2. EOF |+ without existing extensions: section preserves exact trailing newline count.
+    const withBlankPath = path.join(dir, 'no-sec-blank.yaml');
+    fs.writeFileSync(withBlankPath, 'prompt: |+\n  Keep this\n\n');
+    writeClientConfig({
+      filePath: withBlankPath,
+      clientId: 'goose',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const withBlankOut = fs.readFileSync(withBlankPath, 'utf8');
+    assert.ok(withBlankOut.startsWith('prompt: |+\n  Keep this\n\nextensions:\n'));
+
+    const noBlankPath = path.join(dir, 'no-sec-no-blank.yaml');
+    fs.writeFileSync(noBlankPath, 'prompt: |+\n  Keep this\n');
+    writeClientConfig({
+      filePath: noBlankPath,
+      clientId: 'goose',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const noBlankOut = fs.readFileSync(noBlankPath, 'utf8');
+    assert.ok(noBlankOut.startsWith('prompt: |+\n  Keep this\nextensions:\n'));
+
+    // 3. Sibling |+ / >+ / |2+ block scalar inside extensions: at EOF and before another key.
+    const siblingEofPath = path.join(dir, 'sibling-eof.yaml');
+    const siblingEofInitial = 'extensions:\n  keep_me:\n    note: |+\n      Keep this\n\n';
+    fs.writeFileSync(siblingEofPath, siblingEofInitial);
+    writeClientConfig({
+      filePath: siblingEofPath,
+      clientId: 'goose',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const siblingEofOut = fs.readFileSync(siblingEofPath, 'utf8');
+    assert.ok(siblingEofOut.includes('      Keep this\n\n  # ai-application-connectors:begin demo-mcp'));
+    assert.equal(
+      writeClientConfig({
+        filePath: siblingEofPath,
+        clientId: 'goose',
+        slug: 'demo-mcp',
+        name: 'Demo MCP',
+        mcpUrl: 'https://demo.example.org/mcp',
+      }).changed,
+      false,
+    );
+    removeClientConfig({ filePath: siblingEofPath, clientId: 'goose', slug: 'demo-mcp' });
+    assert.equal(fs.readFileSync(siblingEofPath, 'utf8'), siblingEofInitial);
+
+    const siblingMidPath = path.join(dir, 'sibling-mid.yaml');
+    const siblingMidInitial = 'extensions:\n  keep_me:\n    note: >+\n      Keep folded\n\n# Office note\nprovider: office\n';
+    fs.writeFileSync(siblingMidPath, siblingMidInitial);
+    writeClientConfig({
+      filePath: siblingMidPath,
+      clientId: 'goose',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const siblingMidOut = fs.readFileSync(siblingMidPath, 'utf8');
+    assert.ok(siblingMidOut.includes('      Keep folded\n\n  # ai-application-connectors:begin demo-mcp'));
+    assert.ok(siblingMidOut.includes('  # ai-application-connectors:end demo-mcp\n# Office note\nprovider: office\n'));
+    removeClientConfig({ filePath: siblingMidPath, clientId: 'goose', slug: 'demo-mcp' });
+    assert.equal(fs.readFileSync(siblingMidPath, 'utf8'), siblingMidInitial);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1291,6 +1291,99 @@ function decodeYamlSingleQuotedKey(text) {
   return null;
 }
 
+function splitYamlInlineComment(restRaw) {
+  let inSingle = false;
+  let inDouble = false;
+  let escaped = false;
+  let commentIdx = -1;
+  for (let i = 0; i < restRaw.length; i += 1) {
+    const ch = restRaw[i];
+    if (inDouble) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inDouble = false;
+    } else if (inSingle) {
+      if (ch === "'") inSingle = false;
+    } else if (ch === '"') {
+      inDouble = true;
+    } else if (ch === "'") {
+      inSingle = true;
+    } else if (ch === '#' && (i === 0 || restRaw[i - 1] === ' ' || restRaw[i - 1] === '\t')) {
+      commentIdx = i;
+      break;
+    }
+  }
+  return {
+    valuePart: (commentIdx === -1 ? restRaw : restRaw.slice(0, commentIdx)).trim(),
+    commentPart: commentIdx === -1 ? '' : restRaw.slice(commentIdx).trimEnd(),
+  };
+}
+
+function stripYamlInlineComment(text) {
+  return splitYamlInlineComment(text).valuePart;
+}
+
+const YAML_BLOCK_SCALAR_HEADER_RE = /^[|>](?:[1-9][+-]?|[+-][1-9]?)?$/;
+
+function parseYamlBlockScalarHeader(valuePart) {
+  if (!YAML_BLOCK_SCALAR_HEADER_RE.test(valuePart)) return null;
+  return { keep: valuePart.includes('+') };
+}
+
+function detectYamlBlockScalarStart(line, indent) {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed.startsWith('#') || isYamlDocStart(line) || isYamlDocEnd(line)) {
+    return null;
+  }
+  if (trimmed.startsWith('- ') || trimmed.startsWith('-\t')) {
+    const afterDash = trimmed.slice(2).trimStart();
+    const directHeader = parseYamlBlockScalarHeader(stripYamlInlineComment(afterDash));
+    if (directHeader) {
+      return { parentIndent: indent, keep: directHeader.keep };
+    }
+    const mapping = parseYamlMappingLine(afterDash);
+    const mappedHeader = mapping ? parseYamlBlockScalarHeader(mapping.valuePart) : null;
+    if (mappedHeader) {
+      return { parentIndent: line.length - afterDash.length, keep: mappedHeader.keep };
+    }
+    return null;
+  }
+  const mapping = parseYamlMappingLine(trimmed);
+  const header = mapping ? parseYamlBlockScalarHeader(mapping.valuePart) : null;
+  return header ? { parentIndent: indent, keep: header.keep } : null;
+}
+
+function advanceYamlBlockScalarState(line, activeBlock) {
+  const trimmed = line.trim();
+  const indent = measureLeadingSpaces(line);
+  if (activeBlock !== null && (trimmed === '' || indent > activeBlock.parentIndent)) {
+    return activeBlock;
+  }
+  return detectYamlBlockScalarStart(line, indent);
+}
+
+function endsWithKeepBlockScalar(lines, startIdx, endExclusiveIdx) {
+  let activeBlock = null;
+  for (let i = startIdx; i < endExclusiveIdx; i += 1) {
+    activeBlock = advanceYamlBlockScalarState(lines[i], activeBlock);
+  }
+  return Boolean(activeBlock?.keep);
+}
+
+function splitYamlLines(raw) {
+  const normalized = raw.replaceAll('\r\n', '\n');
+  const lines = normalized.split('\n');
+  if (normalized.endsWith('\n')) {
+    lines.pop();
+  }
+  return lines;
+}
+
+function formatYamlLines(lines) {
+  if (lines.length === 0) return '';
+  return `${lines.join('\n')}\n`;
+}
+
 function parseYamlMappingLine(line, { throwOnMalformedQuotedKey = false } = {}) {
   if (!line || line[0] === '#' || isYamlDocStart(line) || isYamlDocEnd(line)) return null;
   let key;
@@ -1326,30 +1419,7 @@ function parseYamlMappingLine(line, { throwOnMalformedQuotedKey = false } = {}) 
   }
 
   const restRaw = line.slice(colonIdx + 1);
-  // Find inline comment outside single/double quotes.
-  let inSingle = false;
-  let inDouble = false;
-  let escaped = false;
-  let commentIdx = -1;
-  for (let i = 0; i < restRaw.length; i += 1) {
-    const ch = restRaw[i];
-    if (inDouble) {
-      if (escaped) escaped = false;
-      else if (ch === '\\') escaped = true;
-      else if (ch === '"') inDouble = false;
-    } else if (inSingle) {
-      if (ch === "'") inSingle = false;
-    } else if (ch === '"') {
-      inDouble = true;
-    } else if (ch === "'") {
-      inSingle = true;
-    } else if (ch === '#' && (i === 0 || restRaw[i - 1] === ' ' || restRaw[i - 1] === '\t')) {
-      commentIdx = i;
-      break;
-    }
-  }
-  const valuePart = (commentIdx === -1 ? restRaw : restRaw.slice(0, commentIdx)).trim();
-  const commentPart = commentIdx === -1 ? '' : restRaw.slice(commentIdx).trimEnd();
+  const { valuePart, commentPart } = splitYamlInlineComment(restRaw);
   return { key, valuePart, commentPart };
 }
 
@@ -1384,12 +1454,21 @@ function detectYamlSectionChildIndent(lines, rootIdx) {
 
 function findYamlSectionInsertIndex(lines, rootIdx) {
   let lastContentIdx = rootIdx;
+  let activeBlock = null;
   for (let i = rootIdx + 1; i < lines.length; i += 1) {
     const line = lines[i];
-    if (isYamlDocStart(line) || isYamlDocEnd(line) || splitYamlTopLevelHeader(line) !== null) {
+    const trimmed = line.trim();
+    const indent = measureLeadingSpaces(line);
+    if (activeBlock !== null && trimmed !== '' && indent <= activeBlock.parentIndent) {
+      activeBlock = null;
+    }
+    if (activeBlock === null && (isYamlDocStart(line) || isYamlDocEnd(line) || splitYamlTopLevelHeader(line) !== null)) {
       return lastContentIdx + 1;
     }
-    if (line.trim() !== '' && (measureLeadingSpaces(line) > 0 || !line.startsWith('#'))) {
+    if (activeBlock === null) {
+      activeBlock = detectYamlBlockScalarStart(line, indent);
+    }
+    if ((trimmed !== '' && (indent > 0 || !line.startsWith('#'))) || (trimmed === '' && activeBlock !== null && activeBlock.keep)) {
       lastContentIdx = i;
     }
   }
@@ -1397,7 +1476,7 @@ function findYamlSectionInsertIndex(lines, rootIdx) {
 }
 
 function removeYamlSectionEntry(raw, slug, rootKey = 'extensions') {
-  const lines = raw.replaceAll('\r\n', '\n').split('\n');
+  const lines = splitYamlLines(raw);
   analyzeYamlDocumentBounds(lines);
   const startMarkers = new Set([
     `# ai-application-connectors:begin ${slug}`,
@@ -1551,16 +1630,23 @@ function upsertYamlConfig(existingRaw, kind, slug, name, url) {
     const out = [...cleanLines];
     if (docEndIdx !== -1) {
       const insert = [];
-      if (docEndIdx > 0 && out[docEndIdx - 1] !== '' && !isYamlDocStart(out[docEndIdx - 1])) {
+      if (
+        docEndIdx > 0
+        && out[docEndIdx - 1] !== ''
+        && !isYamlDocStart(out[docEndIdx - 1])
+        && !endsWithKeepBlockScalar(out, 0, docEndIdx)
+      ) {
         insert.push('');
       }
       insert.push(`${rootKey}:`, ...yamlEntryLinesForKind(kind, slug, name, url, '  '));
       out.splice(docEndIdx, 0, ...insert);
     } else {
-      if (out.length > 0 && out[out.length - 1] !== '') out.push('');
+      if (out.length > 0 && out[out.length - 1] !== '' && !endsWithKeepBlockScalar(out, 0, out.length)) {
+        out.push('');
+      }
       out.push(`${rootKey}:`, ...yamlEntryLinesForKind(kind, slug, name, url, '  '));
     }
-    return `${out.join('\n').trimEnd()}\n`;
+    return formatYamlLines(out);
   }
 
   const extHeader = splitYamlTopLevelHeader(cleanLines[extIdx]);
@@ -1574,7 +1660,7 @@ function upsertYamlConfig(existingRaw, kind, slug, name, url) {
   updatedLines[extIdx] = normalizedHeader;
   const insertIdx = findYamlSectionInsertIndex(updatedLines, extIdx);
   updatedLines.splice(insertIdx, 0, ...entryLines);
-  return `${updatedLines.join('\n').trimEnd()}\n`;
+  return formatYamlLines(updatedLines);
 }
 
 function removeYamlConfig(existingRaw, kind, slug) {
@@ -1589,8 +1675,7 @@ function removeYamlConfig(existingRaw, kind, slug) {
   if (!removed) {
     return { changed: false, content: existingRaw };
   }
-  const text = lines.join('\n').trimEnd();
-  return { changed: true, content: text ? `${text}\n` : '' };
+  return { changed: true, content: formatYamlLines(lines) };
 }
 
 function readExisting(resolvedPath) {
@@ -1619,6 +1704,9 @@ export function writeClientConfig(opts) {
   if (!opts || typeof opts !== 'object' || Array.isArray(opts)) {
     throw new TypeError('writeClientConfig expects an options object');
   }
+  if (opts.stdioPackage !== undefined && opts.stdioPackage !== null && opts.stdioPackage !== '') {
+    throw new TypeError('writeClientConfig does not support stdioPackage; only remote Streamable HTTP configs can be written');
+  }
   const resolvedPath = assertSafeFilePath(opts.filePath);
   const clientId = typeof opts.clientId === 'string' && opts.clientId.trim() ? opts.clientId.trim() : null;
   let format = opts.format;
@@ -1636,7 +1724,7 @@ export function writeClientConfig(opts) {
       slug: safeSlug,
       name: safeName,
       mcpUrl: safeUrl,
-      stdioPackage: opts.stdioPackage ?? null,
+      stdioPackage: null,
     });
     if (recipe.configFormat === 'portal') {
       throw new TypeError(`Client ${entry.id} uses portal UI and cannot be written as a local config file`);
