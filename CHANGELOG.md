@@ -8,6 +8,21 @@ All notable changes to `@colorado-startups/ai-application-connectors` are record
 - Starting at `1.0.0`: follows [Semantic Versioning 2.0.0](https://semver.org/).
 - Git release tags use the form `vX.Y.Z` and must match `package.json` `version`.
 
+## [Unreleased]
+
+Backlog fixes merged after `0.1.1`, ready ahead of `0.1.2` and `AAC-7`.
+
+### Fixed
+
+- **Unsupported `stdioPackage` guard (`#8`, `#32`)**: Removed `stdioPackage` from `WriteClientConfigOptions` in `connect/index.d.ts`, rejected non-null, non-empty `stdioPackage` in `writeClientConfig()` with a `TypeError` before touching disk, and passed `stdioPackage: null` to `renderClientRecipe()`.
+- **YAML `|+`/`>+` block-scalar preservation (`#13`, `#32`)**: Replaced `.trimEnd()` truncation in `upsertYamlConfig` and `removeYamlConfig` with exact `splitYamlLines` / `formatYamlLines`, added keep-chomping block-scalar detection (including untrimmed `parentIndent` for sequence mappings), and preserved untouched trailing blank lines at EOF, before `...`, and inside sections.
+- **CLI top-level `tools` inheritance (`#12`, `#33`)**: Updated `runPackCli()` in `pack/cli.mjs` to fall back to `raw.tools` when nested `mcpb.tools`, `openai.tools`, or `m365.tools` is `undefined` while preserving explicit override and empty `[]` arrays.
+- **`pack/index.d.ts` typecheck coverage (`#15`, `#33`)**: Added `pack/index.d.ts` to `tsconfig.json` `include`, updated `DirectoryPackageConfig` to accept either top-level `ServerJsonConfig` fields or nested `serverJson: ServerJsonConfig` with top-level `name | title`, and added compile-time `@ts-expect-error` checks in `test/types.test.ts`.
+
+### Changed
+
+- **Dev dependency bump (`#2`)**: Upgraded `typescript` from `6.0.3` to `7.0.2` (zero runtime dependencies).
+
 ## [0.1.1] - 2026-12-29
 
 Patch release fixing Streamable HTTP config output for Gemini CLI and Cline (`#29`) and format/kind validation plus temp-file cleanup in `./connect` (`#14`).
