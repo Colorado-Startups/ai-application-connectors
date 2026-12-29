@@ -1585,8 +1585,11 @@ test('resolveClientConfigPath resolves all 23 clients across darwin, linux, and 
     assert.equal(resolveClientConfigPath(client.id, winOpts), expected[client.id].win32);
   }
 
-  // Alias resolution.
+  // Alias resolution (including claude-code CLI variant path).
   assert.equal(resolveClientConfigPath('claude-desktop', darwinOpts), expected.claude.darwin);
+  assert.equal(resolveClientConfigPath('claude-code', darwinOpts), '/Users/alice/.claude.json');
+  assert.equal(resolveClientConfigPath('claude-code', linuxOpts), '/home/alice/.claude.json');
+  assert.equal(resolveClientConfigPath('claude-code', winOpts), 'C:\\Users\\alice\\.claude.json');
   assert.equal(resolveClientConfigPath('windsurf', linuxOpts), expected.antigravity.linux);
   assert.equal(resolveClientConfigPath('cursor', winOpts), expected.grok.win32);
   assert.equal(resolveClientConfigPath('vscode', linuxOpts), expected['github-copilot'].linux);
@@ -1741,11 +1744,9 @@ test('detectInstalledClients detects files and dirs without reading contents and
     // 4. Directory at config file path -> invalid_target.
     fs.mkdirSync(path.join(homeDir, '.lmstudio', 'mcp.json'), { recursive: true });
 
-    // 5. Regular file at config dir path -> invalid_target.
+    // 5. Valid config file under .ollama and regular file at .openclaw parent dir -> invalid_target.
     fs.mkdirSync(path.join(homeDir, '.ollama'), { recursive: true });
     fs.writeFileSync(path.join(homeDir, '.ollama', 'mcp_config.json'), 'ok');
-
-    // Replace .ollama dir test with a file at .openclaw so parent is not a directory.
     fs.writeFileSync(path.join(homeDir, '.openclaw'), 'not-a-dir');
 
     // 6. Workspace-relative .vscode/mcp.json for github-copilot.
@@ -1860,6 +1861,99 @@ test('detectInstalledClients detects files and dirs without reading contents and
     } catch {
       // Ignore if file was not created.
     }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('detectInstalledClients handles claude-code variant paths and avoids shared-parent false positives', () => {
+  if (process.platform === 'win32') return;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-variants-'));
+  const cliHome = path.join(root, 'cli-only');
+  const desktopHome = path.join(root, 'desktop-only');
+  const symlinkCliHome = path.join(root, 'symlink-cli');
+  const sharedHome = path.join(root, 'shared-parents');
+  const sharedCwd = path.join(root, 'shared-workspace');
+  const externalDir = path.join(root, 'external');
+  for (const dir of [cliHome, desktopHome, symlinkCliHome, sharedHome, sharedCwd, externalDir]) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+
+  try {
+    // 1. CLI-only Claude (~/.claude.json without Desktop dir).
+    const cliConfig = path.join(cliHome, '.claude.json');
+    fs.writeFileSync(cliConfig, '{}');
+    const cliDefault = detectInstalledClients({ platform: 'linux', homeDir: cliHome, cwd: sharedCwd, env: {} });
+    assert.deepEqual(cliDefault.map((e) => ({ id: e.id, configPath: e.configPath, reason: e.reason })), [
+      { id: 'claude', configPath: cliConfig, reason: 'config_file' },
+    ]);
+    const cliAlias = detectInstalledClients({ platform: 'linux', homeDir: cliHome, cwd: sharedCwd, env: {}, clientIds: ['claude-code'] });
+    assert.equal(cliAlias.length, 1);
+    assert.equal(cliAlias[0]?.configPath, cliConfig);
+    const cliDesktopOnly = detectInstalledClients({ platform: 'linux', homeDir: cliHome, cwd: sharedCwd, env: {}, clientIds: ['claude-desktop'] });
+    assert.deepEqual(cliDesktopOnly, []);
+
+    // 2. Desktop-only Claude (Desktop file without ~/.claude.json).
+    const desktopConfig = resolveClientConfigPath('claude-desktop', { platform: 'darwin', homeDir: desktopHome, env: {} });
+    assert.ok(desktopConfig);
+    fs.mkdirSync(path.dirname(desktopConfig), { recursive: true });
+    fs.writeFileSync(desktopConfig, '{}');
+    const desktopDefault = detectInstalledClients({ platform: 'darwin', homeDir: desktopHome, cwd: sharedCwd, env: {} });
+    assert.deepEqual(desktopDefault.map((e) => ({ id: e.id, configPath: e.configPath, reason: e.reason })), [
+      { id: 'claude', configPath: desktopConfig, reason: 'config_file' },
+    ]);
+    const desktopAlias = detectInstalledClients({ platform: 'darwin', homeDir: desktopHome, cwd: sharedCwd, env: {}, clientIds: ['claude-desktop'] });
+    assert.equal(desktopAlias.length, 1);
+    assert.equal(desktopAlias[0]?.configPath, desktopConfig);
+    const desktopCliOnly = detectInstalledClients({ platform: 'darwin', homeDir: desktopHome, cwd: sharedCwd, env: {}, clientIds: ['claude-code'] });
+    assert.deepEqual(desktopCliOnly, []);
+
+    // 3. Symlinked ~/.claude.json on CLI-only machine refuses symlink.
+    const realCli = path.join(externalDir, 'claude.json');
+    fs.writeFileSync(realCli, '{}');
+    fs.symlinkSync(realCli, path.join(symlinkCliHome, '.claude.json'));
+    const symCli = detectInstalledClients({
+      platform: 'linux',
+      homeDir: symlinkCliHome,
+      cwd: sharedCwd,
+      env: {},
+      clientIds: ['claude'],
+      includeMissing: true,
+    });
+    assert.equal(symCli[0]?.installed, false);
+    assert.equal(symCli[0]?.symlinkRefused, true);
+    assert.equal(symCli[0]?.reason, 'symlink_refused');
+    assert.equal(symCli[0]?.configPath, path.join(symlinkCliHome, '.claude.json'));
+
+    // 4. Shared parent dirs: Antigravity inside ~/.gemini does not falsely detect Gemini;
+    //    plain .vscode/settings.json does not falsely detect GitHub Copilot.
+    fs.mkdirSync(path.join(sharedHome, '.gemini', 'antigravity'), { recursive: true });
+    fs.writeFileSync(path.join(sharedHome, '.gemini', 'antigravity', 'mcp_config.json'), '{}');
+    fs.mkdirSync(path.join(sharedCwd, '.vscode'), { recursive: true });
+    fs.writeFileSync(path.join(sharedCwd, '.vscode', 'settings.json'), '{}');
+
+    const sharedInstalled = detectInstalledClients({ platform: 'linux', homeDir: sharedHome, cwd: sharedCwd, env: {} });
+    assert.deepEqual(sharedInstalled.map((e) => e.id), ['antigravity']);
+
+    const sharedAll = detectInstalledClients({
+      platform: 'linux',
+      homeDir: sharedHome,
+      cwd: sharedCwd,
+      env: {},
+      clientIds: ['gemini', 'github-copilot', 'antigravity'],
+      includeMissing: true,
+    });
+    const sharedById = new Map(sharedAll.map((e) => [e.id, e]));
+    assert.equal(sharedById.get('gemini')?.installed, false);
+    assert.equal(sharedById.get('gemini')?.configDirExists, true);
+    assert.equal(sharedById.get('gemini')?.configExists, false);
+    assert.equal(sharedById.get('gemini')?.reason, 'missing');
+    assert.equal(sharedById.get('github-copilot')?.installed, false);
+    assert.equal(sharedById.get('github-copilot')?.configDirExists, true);
+    assert.equal(sharedById.get('github-copilot')?.configExists, false);
+    assert.equal(sharedById.get('github-copilot')?.reason, 'missing');
+    assert.equal(sharedById.get('antigravity')?.installed, true);
+    assert.equal(sharedById.get('antigravity')?.reason, 'config_file');
+  } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

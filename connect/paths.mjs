@@ -5,11 +5,23 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { AI_CLIENTS, CONFIG_PLATFORMS, filterClientsForApp, getClient } from '../registry/index.mjs';
+import { AI_CLIENTS, CONFIG_PLATFORMS, filterClientsForApp, getClient, resolveClientId } from '../registry/index.mjs';
 
 const VALID_PLATFORMS = new Set(CONFIG_PLATFORMS);
 const DARWIN_SYSTEM_SYMLINKS = new Set(['/var', '/tmp', '/etc']);
 const FORBIDDEN_ENV_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const REQUIRE_CONFIG_FILE_CLIENT_IDS = new Set(['gemini', 'github-copilot']);
+const ALIAS_CONFIG_PATHS = Object.freeze({
+  'claude-code': Object.freeze({
+    darwin: '~/.claude.json',
+    linux: '~/.claude.json',
+    win32: '%USERPROFILE%\\.claude.json',
+    allowDirOnly: false,
+  }),
+});
+const CANONICAL_FALLBACK_ALIASES = Object.freeze({
+  claude: Object.freeze(['claude-code']),
+});
 const WIN32_ABS_RE = /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/;
 const POSIX_VAR_PREFIX_RE = /^\$([A-Z0-9_]+)\//;
 const WIN32_VAR_PREFIX_RE = /^%([A-Z0-9_]+)%\\/;
@@ -173,7 +185,8 @@ export function resolveClientConfigPath(clientId, opts = {}) {
     throw new TypeError('opts must be an object when provided');
   }
   const safeOpts = opts ?? {};
-  const client = typeof clientId === 'string' ? getClient(clientId) : null;
+  const rawKey = typeof clientId === 'string' ? clientId.trim().toLowerCase() : '';
+  const client = rawKey ? getClient(rawKey) : null;
   if (!client) {
     throw new TypeError(`Unknown AI client: ${String(clientId)}`);
   }
@@ -193,7 +206,9 @@ export function resolveClientConfigPath(clientId, opts = {}) {
   if (client.configFormat === 'portal' || !client.configPaths) {
     return null;
   }
-  const template = client.configPaths[platform];
+  const template = Object.hasOwn(ALIAS_CONFIG_PATHS, rawKey)
+    ? ALIAS_CONFIG_PATHS[rawKey][platform]
+    : client.configPaths[platform];
   if (!template) {
     return null;
   }
@@ -203,7 +218,7 @@ export function resolveClientConfigPath(clientId, opts = {}) {
     : expandPosixTemplate(template, platform, safeOpts, effectiveEnv);
 }
 
-function inspectConfigPathSymlinkSafe(resolvedPath, platform) {
+function inspectConfigPathSymlinkSafe(resolvedPath, platform, allowDirOnly = true) {
   const pathMod = platform === 'win32' ? path.win32 : path.posix;
   const configDir = pathMod.dirname(resolvedPath);
   const parsed = pathMod.parse(resolvedPath);
@@ -218,15 +233,35 @@ function inspectConfigPathSymlinkSafe(resolvedPath, platform) {
     try {
       st = fs.lstatSync(cursor);
     } catch (err) {
-      if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) {
+      if (err && err.code === 'ENOTDIR') {
+        return {
+          configDir,
+          installed: false,
+          configExists: false,
+          configDirExists: false,
+          symlinkRefused: false,
+          reason: 'invalid_target',
+        };
+      }
+      if (err && err.code === 'ENOENT') {
         if (isLeaf) {
+          if (allowDirOnly) {
+            return {
+              configDir,
+              installed: true,
+              configExists: false,
+              configDirExists: true,
+              symlinkRefused: false,
+              reason: 'config_dir',
+            };
+          }
           return {
             configDir,
-            installed: true,
+            installed: false,
             configExists: false,
             configDirExists: true,
             symlinkRefused: false,
-            reason: 'config_dir',
+            reason: 'missing',
           };
         }
         return {
@@ -325,6 +360,22 @@ export function detectInstalledClients(opts = {}) {
   }
   const includeMissing = safeOpts.includeMissing === true;
   const clients = safeOpts.clientIds !== undefined ? filterClientsForApp(safeOpts.clientIds) : AI_CLIENTS;
+  const requestedTokensById = new Map();
+  if (safeOpts.clientIds !== undefined) {
+    for (const rawId of safeOpts.clientIds) {
+      const token = String(rawId || '').trim().toLowerCase();
+      const canonical = resolveClientId(token);
+      if (!canonical) continue;
+      let list = requestedTokensById.get(canonical);
+      if (!list) {
+        list = [];
+        requestedTokensById.set(canonical, list);
+      }
+      if (!list.includes(token)) {
+        list.push(token);
+      }
+    }
+  }
   const resolveOpts = {
     platform,
     ...(safeOpts.homeDir !== undefined ? { homeDir: safeOpts.homeDir } : {}),
@@ -332,12 +383,10 @@ export function detectInstalledClients(opts = {}) {
     ...(safeOpts.cwd !== undefined ? { cwd: safeOpts.cwd } : {}),
   };
 
-  const results = [];
-  for (const client of clients) {
-    const resolvedPath = resolveClientConfigPath(client.id, resolveOpts);
-    let entry;
+  function probeEntry(client, lookupKey, allowDirOnly) {
+    const resolvedPath = resolveClientConfigPath(lookupKey, resolveOpts);
     if (resolvedPath === null) {
-      entry = {
+      return {
         id: client.id,
         name: client.name,
         configFormat: client.configFormat,
@@ -349,16 +398,60 @@ export function detectInstalledClients(opts = {}) {
         symlinkRefused: false,
         reason: 'portal_only',
       };
-    } else {
-      const inspection = inspectConfigPathSymlinkSafe(resolvedPath, platform);
-      entry = {
-        id: client.id,
-        name: client.name,
-        configFormat: client.configFormat,
-        configPath: resolvedPath,
-        ...inspection,
-      };
     }
+    const inspection = inspectConfigPathSymlinkSafe(resolvedPath, platform, allowDirOnly);
+    return {
+      id: client.id,
+      name: client.name,
+      configFormat: client.configFormat,
+      configPath: resolvedPath,
+      ...inspection,
+    };
+  }
+
+  const results = [];
+  for (const client of clients) {
+    const canonicalAllowDirOnly = !REQUIRE_CONFIG_FILE_CLIENT_IDS.has(client.id);
+    const tokens = requestedTokensById.get(client.id);
+    const fallbackAliases = CANONICAL_FALLBACK_ALIASES[client.id] || [];
+    let entry;
+
+    if (tokens && tokens.length > 0 && tokens.every((t) => Object.hasOwn(ALIAS_CONFIG_PATHS, t))) {
+      // Caller explicitly requested only variant alias(es) (e.g. ['claude-code']).
+      entry = probeEntry(client, tokens[0], ALIAS_CONFIG_PATHS[tokens[0]].allowDirOnly);
+      if (entry.reason === 'missing') {
+        for (const variantKey of tokens.slice(1)) {
+          const candidate = probeEntry(client, variantKey, ALIAS_CONFIG_PATHS[variantKey].allowDirOnly);
+          if (candidate.reason !== 'missing') {
+            entry = candidate;
+            break;
+          }
+        }
+      }
+    } else if (
+      tokens
+      && tokens.length > 0
+      && !tokens.includes(client.id)
+      && tokens.every((t) => !Object.hasOwn(ALIAS_CONFIG_PATHS, t))
+    ) {
+      // Caller explicitly requested only non-canonical, non-variant alias(es) (e.g. ['claude-desktop']).
+      entry = probeEntry(client, client.id, canonicalAllowDirOnly);
+    } else {
+      entry = probeEntry(client, client.id, canonicalAllowDirOnly);
+      if (entry.reason === 'missing') {
+        for (const fallbackKey of fallbackAliases) {
+          if (tokens && tokens.includes(client.id) === false && !tokens.includes(fallbackKey)) {
+            continue;
+          }
+          const candidate = probeEntry(client, fallbackKey, ALIAS_CONFIG_PATHS[fallbackKey].allowDirOnly);
+          if (candidate.reason !== 'missing') {
+            entry = candidate;
+            break;
+          }
+        }
+      }
+    }
+
     if (includeMissing || entry.installed) {
       results.push(entry);
     }
