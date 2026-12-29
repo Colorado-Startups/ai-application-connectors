@@ -34,6 +34,7 @@ import {
   removeClientConfig,
   writeClientConfig,
   type WritableConfigFormat,
+  type WriteClientConfigOptions,
 } from '@colorado-startups/ai-application-connectors/connect';
 
 import {
@@ -50,7 +51,9 @@ import {
   parsePackCli,
   runPackCli,
   type DirectoryPackage,
+  type DirectoryPackageConfig,
   type PackToolDefinition,
+  type ServerJsonConfig,
 } from '@colorado-startups/ai-application-connectors/pack';
 
 const firstClient: AiClientEntry | undefined = AI_CLIENTS[0];
@@ -118,3 +121,64 @@ void normalizeZipPath;
 void parsePackCli;
 void runPackCli;
 type _DirPkgCheck = DirectoryPackage;
+
+const nestedServerJson: ServerJsonConfig = {
+  name: 'io.github.example/demo',
+  title: 'Demo App',
+  description: 'Nested server.json config.',
+  version: '1.0.0',
+  websiteUrl: 'https://demo.example.org',
+  repository: { url: 'https://github.com/example/demo' },
+  remotes: [{ url: 'https://demo.example.org/mcp' }],
+};
+
+const serverJsonOnlyConfig: DirectoryPackageConfig = {
+  slug: 'demo',
+  name: 'io.github.example/demo',
+  title: 'Demo App',
+  mcpUrl: 'https://demo.example.org/mcp',
+  serverJson: nestedServerJson,
+  tools: [toolCheck],
+};
+void serverJsonOnlyConfig;
+
+const flatDirectoryConfig: DirectoryPackageConfig = {
+  slug: 'demo',
+  name: 'io.github.example/demo',
+  title: 'Demo App',
+  description: 'Flat directory config.',
+  version: '1.0.0',
+  websiteUrl: 'https://demo.example.org',
+  repository: { url: 'https://github.com/example/demo' },
+  remotes: [{ url: 'https://demo.example.org/mcp' }],
+  mcpUrl: 'https://demo.example.org/mcp',
+  tools: [toolCheck],
+};
+void flatDirectoryConfig;
+
+// @ts-expect-error DirectoryPackageConfig requires top-level ServerJsonConfig fields or nested serverJson
+const invalidDirectoryConfig: DirectoryPackageConfig = {
+  slug: 'demo',
+  mcpUrl: 'https://demo.example.org/mcp',
+  tools: [toolCheck],
+};
+void invalidDirectoryConfig;
+
+// @ts-expect-error serverJson-only DirectoryPackageConfig still requires top-level name or title for buildDirectoryPackage()
+const invalidServerJsonOnlyConfig: DirectoryPackageConfig = {
+  slug: 'demo',
+  mcpUrl: 'https://demo.example.org/mcp',
+  serverJson: nestedServerJson,
+  tools: [toolCheck],
+};
+void invalidServerJsonOnlyConfig;
+
+const invalidWriteOptions: WriteClientConfigOptions = {
+  filePath: '/tmp/mcp.json',
+  slug: 'demo',
+  name: 'Demo',
+  mcpUrl: 'https://demo.example.org/mcp',
+  // @ts-expect-error stdioPackage was removed from WriteClientConfigOptions until stdio writes are supported
+  stdioPackage: '@example/demo',
+};
+void invalidWriteOptions;

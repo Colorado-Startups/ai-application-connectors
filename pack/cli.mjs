@@ -115,6 +115,7 @@ export function runPackCli(argv, cwd = process.cwd()) {
     const mcpbRaw = raw.mcpb || raw;
     const bundle = buildMcpbBundle({
       ...mcpbRaw,
+      ...(mcpbRaw.tools === undefined && raw.tools !== undefined ? { tools: raw.tools } : {}),
       files: readAssetEntries(configDir, mcpbRaw.files),
     });
     const outPath = join(outDir, `${slug}.mcpb`);
@@ -126,6 +127,7 @@ export function runPackCli(argv, cwd = process.cwd()) {
     const oaRaw = raw.openai || raw;
     const bundle = buildOpenAiPluginBundle({
       ...oaRaw,
+      ...(oaRaw.tools === undefined && raw.tools !== undefined ? { tools: raw.tools } : {}),
       ...(opts.termsUrl ? { termsOfServiceURL: opts.termsUrl } : {}),
       assets: readAssetEntries(configDir, oaRaw.assets),
     });
@@ -138,6 +140,7 @@ export function runPackCli(argv, cwd = process.cwd()) {
     const m365Raw = raw.m365 || raw;
     const bundle = buildM365Bundle({
       ...m365Raw,
+      ...(m365Raw.tools === undefined && raw.tools !== undefined ? { tools: raw.tools } : {}),
       ...(opts.termsUrl ? { termsOfUseUrl: opts.termsUrl } : {}),
       assets: readAssetEntries(configDir, m365Raw.assets),
     });

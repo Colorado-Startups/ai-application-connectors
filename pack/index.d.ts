@@ -209,9 +209,11 @@ export interface OpenAiAppsManifest {
   testCases?: unknown[];
 }
 
-export interface DirectoryPackageConfig extends ServerJsonConfig {
+export interface DirectoryPackageBaseConfig {
   slug?: string;
   id?: string;
+  name?: string;
+  title?: string;
   mcpUrl: string;
   privacyPolicyUrl?: string;
   privacyUrl?: string;
@@ -223,10 +225,13 @@ export interface DirectoryPackageConfig extends ServerJsonConfig {
   stdioPackage?: string | null;
   clientIds?: string[];
   testCases?: unknown[];
-  serverJson?: ServerJsonConfig;
   m365?: Omit<M365Config, 'tools'>;
   tools: PackToolDefinition[];
 }
+
+export type DirectoryPackageConfig =
+  | (DirectoryPackageBaseConfig & ServerJsonConfig & { serverJson?: ServerJsonConfig })
+  | (DirectoryPackageBaseConfig & { serverJson: ServerJsonConfig } & ({ name: string } | { title: string }));
 
 export interface DirectoryPackage {
   serverJson: Record<string, unknown>;

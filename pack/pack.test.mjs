@@ -617,3 +617,99 @@ test('pack/cli.mjs executes directly through a symlink like npm .bin', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('runPackCli inherits top-level tools for nested m365, mcpb, and openai configs', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'aac-cli-tools-inherit-'));
+  try {
+    const cfgPath = join(dir, 'pack.json');
+    const outDir = join(dir, 'dist');
+    const baseCfg = {
+      slug: 'unified-demo',
+      id: 'unified-demo',
+      tools: sampleTools(),
+      mcpb: {
+        id: 'unified-demo',
+        displayName: 'Unified Demo',
+        version: '1.0.0',
+        description: 'Nested mcpb without tools.',
+        server: {
+          type: 'node',
+          entry_point: 'dist/index.js',
+          mcp_config: { command: 'node', args: ['dist/index.js'] },
+        },
+      },
+      openai: {
+        id: 'unified-demo',
+        displayName: 'Unified Demo',
+        shortDescription: 'Nested openai without tools.',
+        version: '1.0.0',
+        websiteURL: 'https://demo.example.org',
+        supportURL: 'https://demo.example.org/support',
+        privacyPolicyURL: 'https://demo.example.org/privacy',
+        termsOfServiceURL: 'https://demo.example.org/terms',
+        mcpUrl: 'https://demo.example.org/mcp',
+      },
+      m365: {
+        id: 'unified-demo',
+        appId: '11111111-2222-4333-8444-555555555555',
+        name: 'Unified Demo',
+        shortDescription: 'Nested m365 without tools.',
+        version: '1.0.0',
+        websiteUrl: 'https://demo.example.org',
+        privacyUrl: 'https://demo.example.org/privacy',
+        termsOfUseUrl: 'https://demo.example.org/terms',
+        mcpUrl: 'https://demo.example.org/mcp',
+      },
+    };
+    writeFileSync(cfgPath, JSON.stringify(baseCfg), 'utf8');
+
+    runPackCli(['--config', cfgPath, '--out', outDir, '--m365', '--mcpb', '--openai-zip', '--quiet'], dir);
+
+    const m365Entries = readZipEntries(readFileSync(join(outDir, 'unified-demo-m365.zip')));
+    const aiPlugin = JSON.parse(new TextDecoder().decode(m365Entries.get('ai-plugin.json')));
+    assert.equal(aiPlugin.functions.length, 1);
+    assert.equal(aiPlugin.functions[0].name, 'list_items');
+
+    const mcpbEntries = readZipEntries(readFileSync(join(outDir, 'unified-demo.mcpb')));
+    const mcpbManifest = JSON.parse(new TextDecoder().decode(mcpbEntries.get('manifest.json')));
+    assert.equal(mcpbManifest.tools.length, 1);
+    assert.equal(mcpbManifest.tools[0].name, 'list_items');
+
+    // Inherited raw.tools is validated for --openai-zip.
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        ...baseCfg,
+        tools: [{ name: 'bad', description: 'Missing title.', inputSchema: { type: 'object' }, annotations: {} }],
+      }),
+      'utf8',
+    );
+    assert.throws(
+      () => runPackCli(['--config', cfgPath, '--out', outDir, '--openai-zip', '--quiet'], dir),
+      /annotations\.title/,
+    );
+
+    // Explicit nested m365.tools overrides raw.tools.
+    const overrideTool = {
+      name: 'override_item',
+      description: 'Override tool.',
+      inputSchema: { type: 'object', properties: {} },
+      annotations: { title: 'Override Item', readOnlyHint: true },
+    };
+    writeFileSync(cfgPath, JSON.stringify({ ...baseCfg, m365: { ...baseCfg.m365, tools: [overrideTool] } }), 'utf8');
+    runPackCli(['--config', cfgPath, '--out', outDir, '--m365', '--quiet'], dir);
+    const overrideEntries = readZipEntries(readFileSync(join(outDir, 'unified-demo-m365.zip')));
+    const overridePlugin = JSON.parse(new TextDecoder().decode(overrideEntries.get('ai-plugin.json')));
+    assert.equal(overridePlugin.functions.length, 1);
+    assert.equal(overridePlugin.functions[0].name, 'override_item');
+
+    // Explicit empty nested m365.tools still throws TypeError.
+    writeFileSync(cfgPath, JSON.stringify({ ...baseCfg, m365: { ...baseCfg.m365, tools: [] } }), 'utf8');
+    assert.throws(
+      () => runPackCli(['--config', cfgPath, '--out', outDir, '--m365', '--quiet'], dir),
+      (err) => err instanceof TypeError && /tools must be a non-empty array/.test(err.message),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
