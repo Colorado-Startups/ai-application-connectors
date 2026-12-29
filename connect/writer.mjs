@@ -1344,7 +1344,7 @@ function detectYamlBlockScalarStart(line, indent) {
     const mapping = parseYamlMappingLine(afterDash);
     const mappedHeader = mapping ? parseYamlBlockScalarHeader(mapping.valuePart) : null;
     if (mappedHeader) {
-      return { parentIndent: line.length - afterDash.length, keep: mappedHeader.keep };
+      return { parentIndent: line.length - line.slice(indent + 2).trimStart().length, keep: mappedHeader.keep };
     }
     return null;
   }

@@ -1429,6 +1429,34 @@ test('YAML writer preserves trailing blank lines for |+ and >+ block scalars at 
     assert.ok(siblingMidOut.includes('  # ai-application-connectors:end demo-mcp\n# Office note\nprovider: office\n'));
     removeClientConfig({ filePath: siblingMidPath, clientId: 'goose', slug: 'demo-mcp' });
     assert.equal(fs.readFileSync(siblingMidPath, 'utf8'), siblingMidInitial);
+
+    // 4. Sequence mapping |+ with trailing whitespace preserves exact blank lines and parent indent.
+    const seqSiblingPath = path.join(dir, 'seq-sibling.yaml');
+    const seqSiblingInitial = 'extensions:\n  keep_me:\n    items:\n      - note: |+   \n          Keep seq\n\n';
+    fs.writeFileSync(seqSiblingPath, seqSiblingInitial);
+    writeClientConfig({
+      filePath: seqSiblingPath,
+      clientId: 'goose',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const seqSiblingOut = fs.readFileSync(seqSiblingPath, 'utf8');
+    assert.ok(seqSiblingOut.includes('          Keep seq\n\n  # ai-application-connectors:begin demo-mcp'));
+    removeClientConfig({ filePath: seqSiblingPath, clientId: 'goose', slug: 'demo-mcp' });
+    assert.equal(fs.readFileSync(seqSiblingPath, 'utf8'), seqSiblingInitial);
+
+    const seqTopPath = path.join(dir, 'seq-top.yaml');
+    fs.writeFileSync(seqTopPath, 'notes:\n  - note: |+ # c  \n      Keep top\n');
+    writeClientConfig({
+      filePath: seqTopPath,
+      clientId: 'goose',
+      slug: 'demo-mcp',
+      name: 'Demo MCP',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const seqTopOut = fs.readFileSync(seqTopPath, 'utf8');
+    assert.ok(seqTopOut.startsWith('notes:\n  - note: |+ # c  \n      Keep top\nextensions:\n'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
