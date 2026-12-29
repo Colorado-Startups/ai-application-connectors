@@ -8,9 +8,9 @@ All notable changes to `@colorado-startups/ai-application-connectors` are record
 - Starting at `1.0.0`: follows [Semantic Versioning 2.0.0](https://semver.org/).
 - Git release tags use the form `vX.Y.Z` and must match `package.json` `version`.
 
-## [Unreleased]
+## [0.1.2] - 2026-12-29
 
-Backlog fixes merged after `0.1.1`, ready ahead of `0.1.2` and `AAC-7`.
+Patch release fixing unsupported stdioPackage validation, YAML |+/>+ trailing blank-line preservation, CLI top-level tools inheritance, pack/index.d.ts typecheck coverage, and TypeScript 7.0.2 dev tooling (#32, #33, #2).
 
 ### Fixed
 
