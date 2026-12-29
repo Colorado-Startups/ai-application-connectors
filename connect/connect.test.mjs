@@ -1924,6 +1924,55 @@ test('detectInstalledClients handles claude-code variant paths and avoids shared
     assert.equal(symCli[0]?.reason, 'symlink_refused');
     assert.equal(symCli[0]?.configPath, path.join(symlinkCliHome, '.claude.json'));
 
+    // 3b. Empty Desktop dir or symlinked Desktop config must not hide a valid ~/.claude.json.
+    const emptyDesktopCliHome = path.join(root, 'empty-desktop-and-cli');
+    fs.mkdirSync(path.join(emptyDesktopCliHome, '.config', 'Claude'), { recursive: true });
+    const emptyDesktopCliCfg = path.join(emptyDesktopCliHome, '.claude.json');
+    fs.writeFileSync(emptyDesktopCliCfg, '{}');
+    const emptyDesktopCliResult = detectInstalledClients({
+      platform: 'linux',
+      homeDir: emptyDesktopCliHome,
+      cwd: sharedCwd,
+      env: {},
+    });
+    assert.deepEqual(emptyDesktopCliResult.map((e) => ({ id: e.id, configPath: e.configPath, reason: e.reason })), [
+      { id: 'claude', configPath: emptyDesktopCliCfg, reason: 'config_file' },
+    ]);
+
+    const symDesktopCliHome = path.join(root, 'sym-desktop-and-cli');
+    fs.mkdirSync(path.join(symDesktopCliHome, '.config', 'Claude'), { recursive: true });
+    fs.symlinkSync(realCli, path.join(symDesktopCliHome, '.config', 'Claude', 'claude_desktop_config.json'));
+    const symDesktopCliCfg = path.join(symDesktopCliHome, '.claude.json');
+    fs.writeFileSync(symDesktopCliCfg, '{}');
+    const symDesktopCliResult = detectInstalledClients({
+      platform: 'linux',
+      homeDir: symDesktopCliHome,
+      cwd: sharedCwd,
+      env: {},
+    });
+    assert.deepEqual(symDesktopCliResult.map((e) => ({ id: e.id, configPath: e.configPath, reason: e.reason })), [
+      { id: 'claude', configPath: symDesktopCliCfg, reason: 'config_file' },
+    ]);
+
+    // 3c. Symlinked Desktop config with missing ~/.claude.json still reports symlink_refused.
+    const symDesktopOnlyHome = path.join(root, 'sym-desktop-only');
+    fs.mkdirSync(path.join(symDesktopOnlyHome, '.config', 'Claude'), { recursive: true });
+    fs.symlinkSync(realCli, path.join(symDesktopOnlyHome, '.config', 'Claude', 'claude_desktop_config.json'));
+    const symDesktopOnlyResult = detectInstalledClients({
+      platform: 'linux',
+      homeDir: symDesktopOnlyHome,
+      cwd: sharedCwd,
+      env: {},
+      clientIds: ['claude'],
+      includeMissing: true,
+    });
+    assert.equal(symDesktopOnlyResult[0]?.symlinkRefused, true);
+    assert.equal(symDesktopOnlyResult[0]?.reason, 'symlink_refused');
+    assert.equal(
+      symDesktopOnlyResult[0]?.configPath,
+      path.join(symDesktopOnlyHome, '.config', 'Claude', 'claude_desktop_config.json'),
+    );
+
     // 4. Shared parent dirs: Antigravity inside ~/.gemini does not falsely detect Gemini;
     //    plain .vscode/settings.json does not falsely detect GitHub Copilot.
     fs.mkdirSync(path.join(sharedHome, '.gemini', 'antigravity'), { recursive: true });

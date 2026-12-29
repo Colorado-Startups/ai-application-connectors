@@ -11,6 +11,15 @@ const VALID_PLATFORMS = new Set(CONFIG_PLATFORMS);
 const DARWIN_SYSTEM_SYMLINKS = new Set(['/var', '/tmp', '/etc']);
 const FORBIDDEN_ENV_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const REQUIRE_CONFIG_FILE_CLIENT_IDS = new Set(['gemini', 'github-copilot']);
+const DETECTION_REASON_RANK = Object.freeze({
+  config_file: 4,
+  config_dir: 3,
+  symlink_refused: 2,
+  permission_denied: 2,
+  invalid_target: 2,
+  missing: 1,
+  portal_only: 0,
+});
 const ALIAS_CONFIG_PATHS = Object.freeze({
   'claude-code': Object.freeze({
     darwin: '~/.claude.json',
@@ -419,35 +428,26 @@ export function detectInstalledClients(opts = {}) {
     if (tokens && tokens.length > 0 && tokens.every((t) => Object.hasOwn(ALIAS_CONFIG_PATHS, t))) {
       // Caller explicitly requested only variant alias(es) (e.g. ['claude-code']).
       entry = probeEntry(client, tokens[0], ALIAS_CONFIG_PATHS[tokens[0]].allowDirOnly);
-      if (entry.reason === 'missing') {
-        for (const variantKey of tokens.slice(1)) {
-          const candidate = probeEntry(client, variantKey, ALIAS_CONFIG_PATHS[variantKey].allowDirOnly);
-          if (candidate.reason !== 'missing') {
-            entry = candidate;
-            break;
-          }
+      for (const variantKey of tokens.slice(1)) {
+        if (entry.reason === 'config_file') break;
+        const candidate = probeEntry(client, variantKey, ALIAS_CONFIG_PATHS[variantKey].allowDirOnly);
+        if ((DETECTION_REASON_RANK[candidate.reason] ?? 0) > (DETECTION_REASON_RANK[entry.reason] ?? 0)) {
+          entry = candidate;
         }
       }
-    } else if (
-      tokens
-      && tokens.length > 0
-      && !tokens.includes(client.id)
-      && tokens.every((t) => !Object.hasOwn(ALIAS_CONFIG_PATHS, t))
-    ) {
-      // Caller explicitly requested only non-canonical, non-variant alias(es) (e.g. ['claude-desktop']).
-      entry = probeEntry(client, client.id, canonicalAllowDirOnly);
     } else {
       entry = probeEntry(client, client.id, canonicalAllowDirOnly);
-      if (entry.reason === 'missing') {
+      const allowFallbacks = !tokens || tokens.includes(client.id) || tokens.some((t) => Object.hasOwn(ALIAS_CONFIG_PATHS, t));
+      if (allowFallbacks && entry.reason !== 'config_file') {
         for (const fallbackKey of fallbackAliases) {
-          if (tokens && tokens.includes(client.id) === false && !tokens.includes(fallbackKey)) {
+          if (tokens && !tokens.includes(client.id) && !tokens.includes(fallbackKey)) {
             continue;
           }
           const candidate = probeEntry(client, fallbackKey, ALIAS_CONFIG_PATHS[fallbackKey].allowDirOnly);
-          if (candidate.reason !== 'missing') {
+          if ((DETECTION_REASON_RANK[candidate.reason] ?? 0) > (DETECTION_REASON_RANK[entry.reason] ?? 0)) {
             entry = candidate;
-            break;
           }
+          if (entry.reason === 'config_file') break;
         }
       }
     }
