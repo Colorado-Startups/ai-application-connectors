@@ -144,6 +144,8 @@ const VALID_OAUTH_CLIENT_AUTH = new Set([
 const VALID_RESPONSE_MODES = new Set(['form_post']);
 const VALID_REMOTE_KINDS = new Set([
   'mcpServers',
+  'geminiHttpUrl',
+  'clineStreamableHttp',
   'anythingllmMcp',
   'openclawMcp',
   'zedContextServers',
@@ -632,6 +634,10 @@ function renderRemoteConfig(client, { slug, name, url }) {
   switch (client.remoteConfigKind) {
     case 'mcpServers':
       return JSON.stringify({ mcpServers: { [slug]: { url } } }, null, 2);
+    case 'geminiHttpUrl':
+      return JSON.stringify({ mcpServers: { [slug]: { httpUrl: url } } }, null, 2);
+    case 'clineStreamableHttp':
+      return JSON.stringify({ mcpServers: { [slug]: { type: 'streamableHttp', url } } }, null, 2);
     case 'anythingllmMcp':
       return JSON.stringify({ mcpServers: { [slug]: { type: 'streamable', url } } }, null, 2);
     case 'openclawMcp':
@@ -677,6 +683,8 @@ function renderStdioConfig(client, { slug, name, pkg }) {
   if (!pkg) return null;
   switch (client.remoteConfigKind) {
     case 'mcpServers':
+    case 'geminiHttpUrl':
+    case 'clineStreamableHttp':
     case 'anythingllmMcp':
     case 'windsurfServerUrl':
       return JSON.stringify({ mcpServers: { [slug]: { command: 'npx', args: ['-y', pkg] } } }, null, 2);

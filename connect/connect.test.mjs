@@ -974,3 +974,279 @@ test('Mistral Vibe vibeTomlArray writer manages [[mcp_servers]] safely and fails
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Gemini CLI emits httpUrl and Cline emits type streamableHttp across fresh, JSONC, update, and remove flows', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-gem-cline-'));
+  try {
+    // Gemini CLI fresh write via canonical id and alias.
+    const geminiPath = path.join(dir, 'gemini-settings.json');
+    const geminiWrite = writeClientConfig({
+      filePath: geminiPath,
+      clientId: 'gemini',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    assert.equal(geminiWrite.changed, true);
+    assert.equal(geminiWrite.format, 'json');
+    assert.equal(geminiWrite.remoteConfigKind, 'geminiHttpUrl');
+    assert.equal(fs.statSync(geminiPath).mode & 0o777, 0o600);
+    assert.deepEqual(JSON.parse(fs.readFileSync(geminiPath, 'utf8')), {
+      mcpServers: {
+        'demo-srv': {
+          httpUrl: 'https://demo.example.org/mcp',
+        },
+      },
+    });
+    assert.equal(
+      writeClientConfig({
+        filePath: geminiPath,
+        clientId: 'gemini-cli',
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        mcpUrl: 'https://demo.example.org/mcp',
+      }).changed,
+      false,
+    );
+
+    // Gemini CLI JSONC sibling preservation, update backup, and clean removal.
+    const geminiJsoncPath = path.join(dir, 'gemini-jsonc.json');
+    fs.writeFileSync(
+      geminiJsoncPath,
+      '// Gemini CLI config\n{\n  "mcpServers": {\n    "keep": { "httpUrl": "https://keep.example.org/mcp" }\n  }\n}\n',
+    );
+    const geminiJsoncWrite = writeClientConfig({
+      filePath: geminiJsoncPath,
+      clientId: 'gemini-cli',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    assert.equal(geminiJsoncWrite.changed, true);
+    assert.ok(geminiJsoncWrite.backupPath && fs.existsSync(geminiJsoncWrite.backupPath));
+    const geminiJsoncRaw = fs.readFileSync(geminiJsoncPath, 'utf8');
+    assert.ok(geminiJsoncRaw.includes('// Gemini CLI config'));
+    const geminiParsed = JSON.parse(geminiJsoncRaw.replace('// Gemini CLI config', ''));
+    assert.deepEqual(geminiParsed, {
+      mcpServers: {
+        keep: { httpUrl: 'https://keep.example.org/mcp' },
+        'demo-srv': { httpUrl: 'https://demo.example.org/mcp' },
+      },
+    });
+    const geminiUpdate = writeClientConfig({
+      filePath: geminiJsoncPath,
+      clientId: 'gemini',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      mcpUrl: 'https://updated.example.org/mcp',
+    });
+    assert.equal(geminiUpdate.changed, true);
+    assert.ok(geminiUpdate.backupPath && fs.existsSync(geminiUpdate.backupPath));
+    const geminiRm = removeClientConfig({ filePath: geminiJsoncPath, clientId: 'gemini', slug: 'demo-srv' });
+    assert.equal(geminiRm.changed, true);
+    assert.deepEqual(JSON.parse(fs.readFileSync(geminiJsoncPath, 'utf8').replace('// Gemini CLI config', '')), {
+      mcpServers: {
+        keep: { httpUrl: 'https://keep.example.org/mcp' },
+      },
+    });
+
+    // Cline fresh write via canonical id and alias.
+    const clinePath = path.join(dir, 'cline_mcp_settings.json');
+    const clineWrite = writeClientConfig({
+      filePath: clinePath,
+      clientId: 'cline',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    assert.equal(clineWrite.changed, true);
+    assert.equal(clineWrite.format, 'json');
+    assert.equal(clineWrite.remoteConfigKind, 'clineStreamableHttp');
+    assert.equal(fs.statSync(clinePath).mode & 0o777, 0o600);
+    assert.deepEqual(JSON.parse(fs.readFileSync(clinePath, 'utf8')), {
+      mcpServers: {
+        'demo-srv': {
+          type: 'streamableHttp',
+          url: 'https://demo.example.org/mcp',
+        },
+      },
+    });
+    assert.equal(
+      writeClientConfig({
+        filePath: clinePath,
+        clientId: 'cline-cli',
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        mcpUrl: 'https://demo.example.org/mcp',
+      }).changed,
+      false,
+    );
+
+    // Cline JSONC sibling preservation, update backup, and clean removal.
+    const clineJsoncPath = path.join(dir, 'cline-jsonc.json');
+    fs.writeFileSync(
+      clineJsoncPath,
+      '// Cline MCP settings\n{\n  "mcpServers": {\n    "keep": { "type": "streamableHttp", "url": "https://keep.example.org/mcp" }\n  }\n}\n',
+    );
+    writeClientConfig({
+      filePath: clineJsoncPath,
+      clientId: 'cline-cli',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      mcpUrl: 'https://demo.example.org/mcp',
+    });
+    const clineJsoncRaw = fs.readFileSync(clineJsoncPath, 'utf8');
+    assert.ok(clineJsoncRaw.includes('// Cline MCP settings'));
+    assert.deepEqual(JSON.parse(clineJsoncRaw.replace('// Cline MCP settings', '')), {
+      mcpServers: {
+        keep: { type: 'streamableHttp', url: 'https://keep.example.org/mcp' },
+        'demo-srv': { type: 'streamableHttp', url: 'https://demo.example.org/mcp' },
+      },
+    });
+    const clineUpdate = writeClientConfig({
+      filePath: clineJsoncPath,
+      clientId: 'cline',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      mcpUrl: 'https://updated.example.org/mcp',
+    });
+    assert.equal(clineUpdate.changed, true);
+    assert.ok(clineUpdate.backupPath && fs.existsSync(clineUpdate.backupPath));
+    const clineRm = removeClientConfig({ filePath: clineJsoncPath, clientId: 'cline', slug: 'demo-srv' });
+    assert.equal(clineRm.changed, true);
+    assert.deepEqual(JSON.parse(fs.readFileSync(clineJsoncPath, 'utf8').replace('// Cline MCP settings', '')), {
+      mcpServers: {
+        keep: { type: 'streamableHttp', url: 'https://keep.example.org/mcp' },
+      },
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('writeClientConfig and removeClientConfig reject mismatched format and remoteConfigKind', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-mismatch-'));
+  try {
+    const mismatches = [
+      { format: 'yaml', remoteConfigKind: 'mcpServers' },
+      { format: 'yaml', remoteConfigKind: 'tomlMcpServers' },
+      { format: 'toml', remoteConfigKind: 'mcpServers' },
+      { format: 'toml', remoteConfigKind: 'gooseYaml' },
+      { format: 'json', remoteConfigKind: 'gooseYaml' },
+      { format: 'json', remoteConfigKind: 'tomlMcpServers' },
+      { format: 'json', remoteConfigKind: 'vibeTomlArray' },
+      { clientId: 'gemini', format: 'yaml' },
+      { clientId: 'gemini', remoteConfigKind: 'gooseYaml' },
+      { clientId: 'goose', remoteConfigKind: 'mcpServers' },
+      { clientId: 'openai', remoteConfigKind: 'hermesYaml' },
+    ];
+
+    for (let i = 0; i < mismatches.length; i += 1) {
+      const spec = mismatches[i];
+      const missingPath = path.join(dir, `missing-${i}.cfg`);
+      assert.throws(
+        () => writeClientConfig({
+          filePath: missingPath,
+          slug: 'demo-srv',
+          name: 'Demo Server',
+          mcpUrl: 'https://demo.example.org/mcp',
+          ...spec,
+        }),
+        TypeError,
+      );
+      assert.equal(fs.existsSync(missingPath), false);
+      assert.throws(
+        () => removeClientConfig({
+          filePath: missingPath,
+          slug: 'demo-srv',
+          ...spec,
+        }),
+        TypeError,
+      );
+
+      const existingPath = path.join(dir, `existing-${i}.cfg`);
+      const initial = 'keep = true\n';
+      fs.writeFileSync(existingPath, initial);
+      assert.throws(
+        () => writeClientConfig({
+          filePath: existingPath,
+          slug: 'demo-srv',
+          name: 'Demo Server',
+          mcpUrl: 'https://demo.example.org/mcp',
+          ...spec,
+        }),
+        TypeError,
+      );
+      assert.equal(fs.readFileSync(existingPath, 'utf8'), initial);
+      assert.throws(
+        () => removeClientConfig({
+          filePath: existingPath,
+          slug: 'demo-srv',
+          ...spec,
+        }),
+        TypeError,
+      );
+      assert.equal(fs.readFileSync(existingPath, 'utf8'), initial);
+    }
+
+    // Valid explicit format/kind pairs succeed.
+    const validPairs = [
+      ['toml', 'tomlMcpServers'],
+      ['toml', 'vibeTomlArray'],
+      ['yaml', 'gooseYaml'],
+      ['yaml', 'hermesYaml'],
+      ['json', 'geminiHttpUrl'],
+      ['json', 'clineStreamableHttp'],
+    ];
+    for (const [format, remoteConfigKind] of validPairs) {
+      const target = path.join(dir, `valid-${format}-${remoteConfigKind}.${format}`);
+      const written = writeClientConfig({
+        filePath: target,
+        format,
+        remoteConfigKind,
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        mcpUrl: 'https://demo.example.org/mcp',
+      });
+      assert.equal(written.changed, true);
+      assert.equal(written.format, format);
+      assert.equal(written.remoteConfigKind, remoteConfigKind);
+      const removed = removeClientConfig({ filePath: target, format, remoteConfigKind, slug: 'demo-srv' });
+      assert.equal(removed.changed, true);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('writeAtomic0600 unlinks temp files when writeFileSync, fchmodSync, or renameSync throws', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-tmpclean-'));
+  try {
+    const target = path.join(dir, 'config.json');
+    for (const method of ['writeFileSync', 'fchmodSync', 'renameSync']) {
+      const sentinel = new Error(`simulated ${method} failure`);
+      const mock = t.mock.method(fs, method, () => {
+        throw sentinel;
+      });
+      try {
+        assert.throws(
+          () => writeClientConfig({
+            filePath: target,
+            clientId: 'claude',
+            slug: 'demo-srv',
+            name: 'Demo Server',
+            mcpUrl: 'https://demo.example.org/mcp',
+          }),
+          (err) => err === sentinel,
+        );
+      } finally {
+        mock.mock.restore();
+      }
+      const leftovers = fs.readdirSync(dir).filter((name) => name.startsWith('.ai-connectors-') && name.endsWith('.tmp'));
+      assert.deepEqual(leftovers, [], `expected no temp files after ${method} failure`);
+      assert.equal(fs.existsSync(target), false);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

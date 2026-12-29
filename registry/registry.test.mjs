@@ -360,14 +360,28 @@ test('renderClientRecipe renders JSON, TOML, YAML, deeplinks, and auth metadata 
   assert.deepEqual(JSON.parse(kilo.remoteConfig), { mcp: { demo: { type: 'remote', url: cfg.mcpUrl } } });
 
   const cline = renderClientRecipe('cline', cfg);
+  assert.equal(getClient('cline')?.remoteConfigKind, 'clineStreamableHttp');
   assert.equal(cline.remoteCli, 'cline mcp add --transport http demo https://demo.example.org/mcp');
-  assert.deepEqual(JSON.parse(cline.remoteConfig), { mcpServers: { demo: { url: cfg.mcpUrl } } });
+  assert.deepEqual(JSON.parse(cline.remoteConfig), {
+    mcpServers: { demo: { type: 'streamableHttp', url: cfg.mcpUrl } },
+  });
+  assert.deepEqual(JSON.parse(cline.stdioConfig), {
+    mcpServers: { demo: { command: 'npx', args: ['-y', cfg.stdioPackage] } },
+  });
 
   const gemini = renderClientRecipe('gemini', cfg);
   assert.equal(gemini.id, 'gemini');
+  assert.equal(getClient('gemini')?.remoteConfigKind, 'geminiHttpUrl');
   assert.equal(gemini.featuredGroup, 'closed');
   assert.equal(gemini.featuredRank, 3);
   assert.equal(gemini.remoteCli, 'gemini mcp add -t http demo https://demo.example.org/mcp');
+  assert.deepEqual(JSON.parse(gemini.remoteConfig), {
+    mcpServers: { demo: { httpUrl: cfg.mcpUrl } },
+  });
+  assert.equal(Object.hasOwn(JSON.parse(gemini.remoteConfig).mcpServers.demo, 'url'), false);
+  assert.deepEqual(JSON.parse(gemini.stdioConfig), {
+    mcpServers: { demo: { command: 'npx', args: ['-y', cfg.stdioPackage] } },
+  });
 
   const kiro = renderClientRecipe('kiro', cfg);
   assert.equal(kiro.remoteCli, 'kiro-cli mcp add --name demo --url https://demo.example.org/mcp');
