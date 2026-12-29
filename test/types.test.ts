@@ -164,6 +164,15 @@ const invalidDirectoryConfig: DirectoryPackageConfig = {
 };
 void invalidDirectoryConfig;
 
+// @ts-expect-error serverJson-only DirectoryPackageConfig still requires top-level name or title for buildDirectoryPackage()
+const invalidServerJsonOnlyConfig: DirectoryPackageConfig = {
+  slug: 'demo',
+  mcpUrl: 'https://demo.example.org/mcp',
+  serverJson: nestedServerJson,
+  tools: [toolCheck],
+};
+void invalidServerJsonOnlyConfig;
+
 const invalidWriteOptions: WriteClientConfigOptions = {
   filePath: '/tmp/mcp.json',
   slug: 'demo',

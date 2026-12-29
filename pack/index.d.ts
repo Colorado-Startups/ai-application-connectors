@@ -231,7 +231,7 @@ export interface DirectoryPackageBaseConfig {
 
 export type DirectoryPackageConfig =
   | (DirectoryPackageBaseConfig & ServerJsonConfig & { serverJson?: ServerJsonConfig })
-  | (DirectoryPackageBaseConfig & { serverJson: ServerJsonConfig });
+  | (DirectoryPackageBaseConfig & { serverJson: ServerJsonConfig } & ({ name: string } | { title: string }));
 
 export interface DirectoryPackage {
   serverJson: Record<string, unknown>;
