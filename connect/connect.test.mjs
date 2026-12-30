@@ -2484,6 +2484,9 @@ test('parseConnectCli and runConnectCli handle list, connect, disconnect, help, 
     assert.throws(() => parseConnectCli(['connect', '--client', 'claude', '--slug', 'a', '--name', 'A', '--url', 'https://a.example/mcp', '--stdio', '@a/b']), /not both/);
     assert.throws(() => parseConnectCli(['connect', '--client', 'claude', '--slug', 'a', '--name', 'A', '--url']), /Missing value/);
     assert.throws(() => parseConnectCli(['connect', '--client=claude', '--slug=a', '--name=A', '--url=']), /Missing value/);
+    assert.throws(() => parseConnectCli(['connect', '--client', 'claude', '--slug', 'a', '--name', 'A', '--url', 'https://a.example/mcp', '--file', '   ']), /Missing value/);
+    assert.throws(() => parseConnectCli(['connect', '--client', 'claude', '--client', 'gemini', '--slug', 'a', '--name', 'A', '--url', 'https://a.example/mcp']), /Duplicate --client/);
+    assert.throws(() => parseConnectCli(['disconnect', '--client', 'claude', '--slug', 'a', '--slug', 'b']), /Duplicate --slug/);
     assert.throws(() => parseConnectCli(['disconnect', '--client', 'claude']), /--slug/);
     assert.throws(() => runConnectCli(['connect', '--client', 'boodlebox', '--slug', 'demo', '--name', 'Demo', '--url', 'https://demo.example.org/mcp'], runtimeOpts), /portal/);
     assert.throws(() => runConnectCli(['disconnect', '--client', 'm365-copilot', '--slug', 'demo'], runtimeOpts), /portal/);
@@ -2517,6 +2520,35 @@ test('parseConnectCli and runConnectCli handle list, connect, disconnect, help, 
 
     const installedAfter = runConnectCli(['list', '--installed'], runtimeOpts);
     assert.deepEqual(installedAfter.clients.map((c) => c.id), ['claude']);
+    assert.equal(installedAfter.clients[0]?.configPath, claudeCodePath);
+
+    // Reusing the canonical id returned by `list --installed` targets ~/.claude.json, not Desktop.
+    const claudeDesktopPath = resolveClientConfigPath('claude-desktop', runtimeOpts);
+    assert.ok(claudeDesktopPath);
+    const canonicalConnect = runConnectCli([
+      'connect', '--client', installedAfter.clients[0].id, '--slug', 'via-list', '--name', 'Via List',
+      '--stdio', '@example/via-list',
+    ], runtimeOpts);
+    assert.equal(canonicalConnect.changed, true);
+    assert.equal(canonicalConnect.filePath, claudeCodePath);
+    assert.equal(fs.existsSync(claudeDesktopPath), false);
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(claudeCodePath, 'utf8')).mcpServers['via-list'],
+      { command: 'npx', args: ['-y', '@example/via-list'] },
+    );
+    const canonicalDisconnect = runConnectCli([
+      'disconnect', '--client', installedAfter.clients[0].id, '--slug', 'via-list',
+    ], runtimeOpts);
+    assert.equal(canonicalDisconnect.changed, true);
+    assert.equal(canonicalDisconnect.filePath, claudeCodePath);
+    assert.equal(Object.hasOwn(JSON.parse(fs.readFileSync(claudeCodePath, 'utf8')).mcpServers, 'via-list'), false);
+
+    // Explicit --client claude-desktop still targets Desktop config directly.
+    const desktopDry = runConnectCli([
+      'connect', '--client', 'claude-desktop', '--slug', 'desktop-srv', '--name', 'Desktop Srv',
+      '--stdio', '@example/desktop', '--dry-run',
+    ], runtimeOpts);
+    assert.equal(desktopDry.filePath, claudeDesktopPath);
 
     const rmRes = runConnectCli(['disconnect', '--client', 'claude-code', '--slug', 'demo-srv'], runtimeOpts);
     assert.equal(rmRes.changed, true);

@@ -31,14 +31,14 @@ function readFlagValue(argv, index, rawArg, valueFlags) {
     const flag = rawArg.slice(0, eqIdx);
     if (!valueFlags.has(flag)) return null;
     const value = rawArg.slice(eqIdx + 1);
-    if (!value) {
+    if (!value || !value.trim()) {
       throw new Error(`Missing value after ${flag}`);
     }
     return { flag, value, nextIndex: index };
   }
   if (!valueFlags.has(rawArg)) return null;
   const next = argv[index + 1];
-  if (!next || next.startsWith('-')) {
+  if (!next || !next.trim() || next.startsWith('-')) {
     throw new Error(`Missing value after ${rawArg}`);
   }
   return { flag: rawArg, value: next, nextIndex: index + 1 };
@@ -101,16 +101,23 @@ export function parseConnectCli(argv) {
         throw new Error(`Unknown flag for connect: ${arg}`);
       }
       i = kv.nextIndex;
-      if (kv.flag === '--client') clientId = kv.value;
-      else if (kv.flag === '--slug') slug = kv.value;
-      else if (kv.flag === '--name') name = kv.value;
-      else if (kv.flag === '--url') {
+      if (kv.flag === '--client') {
+        if (clientId) throw new Error('Duplicate --client flag');
+        clientId = kv.value;
+      } else if (kv.flag === '--slug') {
+        if (slug) throw new Error('Duplicate --slug flag');
+        slug = kv.value;
+      } else if (kv.flag === '--name') {
+        if (name) throw new Error('Duplicate --name flag');
+        name = kv.value;
+      } else if (kv.flag === '--url') {
         if (mcpUrl !== null) throw new Error('Duplicate --url flag');
         mcpUrl = kv.value;
       } else if (kv.flag === '--stdio') {
         if (stdioPackage !== null) throw new Error('Duplicate --stdio flag');
         stdioPackage = kv.value;
       } else if (kv.flag === '--file') {
+        if (filePath !== null) throw new Error('Duplicate --file flag');
         filePath = kv.value;
       }
     }
@@ -161,9 +168,16 @@ export function parseConnectCli(argv) {
       throw new Error(`Unknown flag for disconnect: ${arg}`);
     }
     i = kv.nextIndex;
-    if (kv.flag === '--client') clientId = kv.value;
-    else if (kv.flag === '--slug') slug = kv.value;
-    else if (kv.flag === '--file') filePath = kv.value;
+    if (kv.flag === '--client') {
+      if (clientId) throw new Error('Duplicate --client flag');
+      clientId = kv.value;
+    } else if (kv.flag === '--slug') {
+      if (slug) throw new Error('Duplicate --slug flag');
+      slug = kv.value;
+    } else if (kv.flag === '--file') {
+      if (filePath !== null) throw new Error('Duplicate --file flag');
+      filePath = kv.value;
+    }
   }
 
   if (!clientId) throw new Error('Missing required --client <id> flag');
@@ -202,6 +216,18 @@ function resolveTargetFile(clientId, explicitFile, runtimeOpts, pathOpts) {
       client,
       filePath: resolve(runtimeOpts.cwd ?? process.cwd(), explicitFile),
     };
+  }
+  const normalizedToken = clientId.trim().toLowerCase();
+  const targetPlatform = pathOpts.platform ?? process.platform;
+  if (normalizedToken === client.id && (process.platform === 'win32') === (targetPlatform === 'win32')) {
+    const [detected] = detectInstalledClients({
+      ...pathOpts,
+      clientIds: [client.id],
+      includeMissing: true,
+    });
+    if (detected?.configPath && (detected.installed || detected.symlinkRefused)) {
+      return { client, filePath: detected.configPath };
+    }
   }
   const resolved = resolveClientConfigPath(clientId, pathOpts);
   if (!resolved) {
