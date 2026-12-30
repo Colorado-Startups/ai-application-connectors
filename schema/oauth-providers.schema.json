@@ -33,7 +33,9 @@
     },
     "httpsUrl": {
       "type": "string",
-      "pattern": "^https://[^\\s\\u0000-\\u001f]+$"
+      "format": "uri",
+      "description": "Case-insensitive https:// URL without embedded credentials, whitespace, or control characters. Consumers should also run a full URL parser and PRC host check.",
+      "pattern": "^[Hh][Tt][Tt][Pp][Ss]://(?:\\[[0-9A-Fa-f:.]+\\]|[^/?#@:\\s\\u0000-\\u001f]+)(?::[0-9]{1,5})?(?:[/?#][^\\s\\u0000-\\u001f]*)?$"
     },
     "nullableHttpsUrl": {
       "anyOf": [

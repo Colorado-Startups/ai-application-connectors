@@ -531,7 +531,11 @@ function resolveJsonPointer(root, ref) {
   if (!ref.startsWith('#/')) {
     throw new Error(`Unsupported $ref: ${ref}`);
   }
-  return ref.slice(2).split('/').reduce((cur, part) => cur?.[part], root);
+  const target = ref.slice(2).split('/').reduce((cur, part) => cur?.[part], root);
+  if (target === undefined) {
+    throw new Error(`Unresolved $ref: ${ref}`);
+  }
+  return target;
 }
 
 function validateAgainstSchema(value, schema, root = schema, path = '$') {
@@ -670,10 +674,65 @@ test('Draft 2020-12 JSON Schemas validate both live registries and reject invali
   badPosixEscape.clients[0].configPaths.linux = '$HOME/config.json';
   assert.ok(validateAgainstSchema(badPosixEscape, aiSchema).length > 0);
 
+  for (const [platform, badVal] of [
+    ['linux', '~'],
+    ['linux', '~foo/bar.json'],
+    ['linux', ' ~/.config/app.json'],
+    ['linux', '~/.config/app.json '],
+    ['linux', '   '],
+    ['win32', '~'],
+    ['win32', '~foo\\bar.json'],
+    ['win32', ' %APPDATA%\\app.json'],
+    ['win32', '%APPDATA%\\app.json '],
+    ['win32', '   '],
+  ]) {
+    const badPathCase = structuredClone(aiClientsRaw);
+    badPathCase.clients[0].configPaths[platform] = badVal;
+    assert.ok(validateAgainstSchema(badPathCase, aiSchema).length > 0, `Expected schema rejection for ${platform}: ${JSON.stringify(badVal)}`);
+  }
+
+  const badAllNullPaths = structuredClone(aiClientsRaw);
+  badAllNullPaths.clients[0].configPaths = { darwin: null, linux: null, win32: null };
+  assert.ok(validateAgainstSchema(badAllNullPaths, aiSchema).length > 0);
+
+  const badUnpairedFeaturedGroup = structuredClone(aiClientsRaw);
+  badUnpairedFeaturedGroup.clients[0].featuredRank = null;
+  assert.ok(validateAgainstSchema(badUnpairedFeaturedGroup, aiSchema).length > 0);
+
+  const badUnpairedFeaturedRank = structuredClone(aiClientsRaw);
+  badUnpairedFeaturedRank.clients[0].featuredGroup = null;
+  assert.ok(validateAgainstSchema(badUnpairedFeaturedRank, aiSchema).length > 0);
+
+  const badOpenOss = structuredClone(aiClientsRaw);
+  badOpenOss.clients[0].oss = false;
+  assert.ok(validateAgainstSchema(badOpenOss, aiSchema).length > 0);
+
+  const badClosedLocalWeight = structuredClone(aiClientsRaw);
+  const closedClient = badClosedLocalWeight.clients.find((c) => c.featuredGroup === 'closed');
+  closedClient.localOpenWeight = true;
+  assert.ok(validateAgainstSchema(badClosedLocalWeight, aiSchema).length > 0);
+
+  const badDeeplinkCtrl = structuredClone(aiClientsRaw);
+  const gooseClient = badDeeplinkCtrl.clients.find((c) => c.id === 'goose');
+  gooseClient.deeplinkTemplate = 'goose://extension\u0007?id=demo';
+  assert.ok(validateAgainstSchema(badDeeplinkCtrl, aiSchema).length > 0);
+
   // Negative fixtures for oauth-providers.schema.json.
   const badOAuthUrl = structuredClone(oauthRaw);
   badOAuthUrl.providers[0].authorizeUrl = 'http://insecure.example.org/auth';
   assert.ok(validateAgainstSchema(badOAuthUrl, oauthSchema).length > 0);
+
+  const badOAuthPort = structuredClone(oauthRaw);
+  badOAuthPort.providers[0].authorizeUrl = 'https://example.org:abc/auth';
+  assert.ok(validateAgainstSchema(badOAuthPort, oauthSchema).length > 0);
+
+  const badOAuthCreds = structuredClone(oauthRaw);
+  badOAuthCreds.providers[0].authorizeUrl = 'https://user:pass@example.org/auth';
+  assert.ok(validateAgainstSchema(badOAuthCreds, oauthSchema).length > 0);
+
+  const upperSchemeOAuth = structuredClone(oauthRaw);
+  upperSchemeOAuth.providers[0].authorizeUrl = 'HTTPS://example.org/auth';
+  assert.deepEqual(validateAgainstSchema(upperSchemeOAuth, oauthSchema), []);
 
   const badOAuthAuth = structuredClone(oauthRaw);
   badOAuthAuth.providers[0].clientAuth = 'magic_auth';
