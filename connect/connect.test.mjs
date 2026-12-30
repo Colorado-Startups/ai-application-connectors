@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { AI_CLIENTS } from '../registry/index.mjs';
-import { detectInstalledClients, removeClientConfig, resolveClientConfigPath, writeClientConfig } from './index.mjs';
+import { AI_CLIENTS, renderClientRecipe } from '../registry/index.mjs';
+import {
+  detectInstalledClients,
+  parseConnectCli,
+  removeClientConfig,
+  resolveClientConfigPath,
+  runConnectCli,
+  writeClientConfig,
+} from './index.mjs';
 
 test('writeClientConfig and removeClientConfig enforce 0600, backups, and format preservation across JSON/TOML/YAML', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-'));
@@ -1279,7 +1287,7 @@ test('writeAtomic0600 unlinks temp files when writeFileSync, fchmodSync, or rena
   }
 });
 
-test('writeClientConfig rejects non-empty stdioPackage without modifying disk', () => {
+test('writeClientConfig enforces transport/url/stdioPackage mutual exclusion and rejects invalid inputs without modifying disk', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-stdio-'));
   try {
     const missingPath = path.join(dir, 'missing.json');
@@ -1295,6 +1303,69 @@ test('writeClientConfig rejects non-empty stdioPackage without modifying disk', 
       (err) => err instanceof TypeError && /stdioPackage/.test(err.message),
     );
     assert.equal(fs.existsSync(missingPath), false);
+
+    // Reject mcpUrl when transport is 'stdio'.
+    assert.throws(
+      () => writeClientConfig({
+        filePath: missingPath,
+        clientId: 'claude',
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        transport: 'stdio',
+        stdioPackage: '@example/demo',
+        mcpUrl: 'https://demo.example.org/mcp',
+      }),
+      (err) => err instanceof TypeError && /mcpUrl/.test(err.message),
+    );
+    assert.equal(fs.existsSync(missingPath), false);
+
+    // Reject unsupported transport and non-boolean dryRun.
+    assert.throws(
+      () => writeClientConfig({
+        filePath: missingPath,
+        clientId: 'claude',
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        transport: 'sse',
+        mcpUrl: 'https://demo.example.org/mcp',
+      }),
+      (err) => err instanceof TypeError && /Unsupported transport/.test(err.message),
+    );
+    assert.throws(
+      () => writeClientConfig({
+        filePath: missingPath,
+        clientId: 'claude',
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        mcpUrl: 'https://demo.example.org/mcp',
+        dryRun: 'yes',
+      }),
+      (err) => err instanceof TypeError && /dryRun/.test(err.message),
+    );
+    assert.throws(
+      () => removeClientConfig({
+        filePath: missingPath,
+        clientId: 'claude',
+        slug: 'demo-srv',
+        dryRun: 1,
+      }),
+      (err) => err instanceof TypeError && /dryRun/.test(err.message),
+    );
+
+    // Reject portal-only clients for stdio transport.
+    for (const portalId of ['boodlebox', 'm365-copilot']) {
+      assert.throws(
+        () => writeClientConfig({
+          filePath: path.join(dir, `${portalId}.json`),
+          clientId: portalId,
+          slug: 'demo-srv',
+          name: 'Demo Server',
+          transport: 'stdio',
+          stdioPackage: '@example/demo',
+        }),
+        (err) => err instanceof TypeError && /portal/.test(err.message),
+      );
+    }
 
     const existingPath = path.join(dir, 'existing.json');
     const initial = '{"mcpServers":{}}\n';
@@ -1314,6 +1385,36 @@ test('writeClientConfig rejects non-empty stdioPackage without modifying disk', 
       assert.equal(fs.readFileSync(existingPath, 'utf8'), initial);
     }
 
+    for (const badPkg of ['', '   ', '../evil', '@scope/../evil', 'bad pkg', 'pkg;id', 'UPPERCASE', 123, null, undefined]) {
+      assert.throws(
+        () => writeClientConfig({
+          filePath: existingPath,
+          clientId: 'claude',
+          slug: 'demo-srv',
+          name: 'Demo Server',
+          transport: 'stdio',
+          stdioPackage: badPkg,
+        }),
+        TypeError,
+        `expected TypeError for stdioPackage=${String(badPkg)}`,
+      );
+      assert.equal(fs.readFileSync(existingPath, 'utf8'), initial);
+    }
+
+    for (const badName of ['', '   ', 'bad\nname', 42]) {
+      assert.throws(
+        () => writeClientConfig({
+          filePath: existingPath,
+          clientId: 'claude',
+          slug: 'demo-srv',
+          name: badName,
+          transport: 'stdio',
+          stdioPackage: '@example/demo',
+        }),
+        TypeError,
+      );
+    }
+
     for (const stdioPackage of [null, undefined, '']) {
       const target = path.join(dir, `ok-${String(stdioPackage)}.json`);
       const written = writeClientConfig({
@@ -1325,6 +1426,7 @@ test('writeClientConfig rejects non-empty stdioPackage without modifying disk', 
         ...(stdioPackage === undefined ? {} : { stdioPackage }),
       });
       assert.equal(written.changed, true);
+      assert.equal(written.transport, 'streamable-http');
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -2004,5 +2106,507 @@ test('detectInstalledClients handles claude-code variant paths and avoids shared
     assert.equal(sharedById.get('antigravity')?.reason, 'config_file');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('all 23 AI clients complete stdio round-trip or reject portal-only clients', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-stdio-all23-'));
+  try {
+    let portalCount = 0;
+    let fileCount = 0;
+
+    for (const client of AI_CLIENTS) {
+      const target = path.join(dir, `${client.id}.${client.configFormat}`);
+      if (client.configFormat === 'portal') {
+        portalCount += 1;
+        assert.throws(() => writeClientConfig({
+          filePath: target,
+          clientId: client.id,
+          slug: 'demo-srv',
+          name: 'Demo Server',
+          transport: 'stdio',
+          stdioPackage: '@example/demo-mcp',
+        }), TypeError);
+        continue;
+      }
+
+      fileCount += 1;
+      const recipe = renderClientRecipe(client.id, {
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        mcpUrl: 'https://demo.example.org/mcp',
+        stdioPackage: '@example/demo-mcp',
+      });
+      assert.ok(recipe.stdioConfig, `Missing stdioConfig for ${client.id}`);
+
+      const first = writeClientConfig({
+        filePath: target,
+        clientId: client.id,
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        transport: 'stdio',
+        stdioPackage: '@example/demo-mcp',
+      });
+      assert.equal(first.changed, true);
+      assert.equal(first.transport, 'stdio');
+      assert.equal(first.mode, 0o600);
+      assert.equal(fs.statSync(target).mode & 0o777, 0o600);
+
+      const writtenText = fs.readFileSync(target, 'utf8');
+      if (client.configFormat === 'json') {
+        assert.deepEqual(JSON.parse(writtenText), JSON.parse(recipe.stdioConfig), `JSON stdio mismatch for ${client.id}`);
+      } else if (client.configFormat === 'toml') {
+        assert.equal(writtenText.trim(), recipe.stdioConfig.trim(), `TOML stdio mismatch for ${client.id}`);
+      } else {
+        const strippedMarkers = writtenText
+          .split('\n')
+          .filter((line) => !line.includes('# ai-application-connectors:'))
+          .join('\n')
+          .trim();
+        assert.equal(strippedMarkers, recipe.stdioConfig.trim(), `YAML stdio mismatch for ${client.id}`);
+      }
+
+      // Idempotent repeat stdio write (including JSON array equality check).
+      const noop = writeClientConfig({
+        filePath: target,
+        clientId: client.id,
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        transport: 'stdio',
+        stdioPackage: '@example/demo-mcp',
+      });
+      assert.equal(noop.changed, false, `Expected idempotent stdio write for ${client.id}`);
+
+      // Update package with backup.
+      const updated = writeClientConfig({
+        filePath: target,
+        clientId: client.id,
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        transport: 'stdio',
+        stdioPackage: '@example/demo-mcp-v2',
+      });
+      assert.equal(updated.changed, true);
+      assert.ok(updated.backupPath && fs.existsSync(updated.backupPath));
+      assert.equal(fs.statSync(updated.backupPath).mode & 0o777, 0o600);
+      assert.ok(fs.readFileSync(target, 'utf8').includes('@example/demo-mcp-v2'));
+
+      // Switch stdio -> streamable-http -> stdio cleanly.
+      const toHttp = writeClientConfig({
+        filePath: target,
+        clientId: client.id,
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        mcpUrl: 'https://demo.example.org/mcp',
+      });
+      assert.equal(toHttp.changed, true);
+      assert.equal(toHttp.transport, 'streamable-http');
+      assert.equal(fs.readFileSync(target, 'utf8').includes('@example/demo-mcp-v2'), false);
+      assert.ok(fs.readFileSync(target, 'utf8').includes('https://demo.example.org/mcp'));
+
+      const backToStdio = writeClientConfig({
+        filePath: target,
+        clientId: client.id,
+        slug: 'demo-srv',
+        name: 'Demo Server',
+        transport: 'stdio',
+        stdioPackage: '@example/demo-mcp-v2',
+      });
+      assert.equal(backToStdio.changed, true);
+      assert.equal(backToStdio.transport, 'stdio');
+      assert.equal(fs.readFileSync(target, 'utf8').includes('https://demo.example.org/mcp'), false);
+      assert.ok(fs.readFileSync(target, 'utf8').includes('@example/demo-mcp-v2'));
+
+      // Clean remove.
+      const removed = removeClientConfig({
+        filePath: target,
+        clientId: client.id,
+        slug: 'demo-srv',
+      });
+      assert.equal(removed.changed, true);
+      assert.equal(fs.readFileSync(target, 'utf8').includes('@example/demo-mcp-v2'), false);
+    }
+
+    assert.equal(portalCount, 2);
+    assert.equal(fileCount, 21);
+
+    // Format preservation for JSONC comments, Vibe empty array, and YAML 4-space + |+ block scalars.
+    const jsoncPath = path.join(dir, 'vscode-stdio.json');
+    fs.writeFileSync(jsoncPath, '// Keep header\n{\n  "servers": {\n    "keep": { "type": "http", "url": "https://keep.example.org/mcp" }\n  }\n}\n');
+    writeClientConfig({
+      filePath: jsoncPath,
+      clientId: 'github-copilot',
+      slug: 'local-srv',
+      name: 'Local Srv',
+      transport: 'stdio',
+      stdioPackage: '@example/local',
+    });
+    const jsoncOut = fs.readFileSync(jsoncPath, 'utf8');
+    assert.ok(jsoncOut.includes('// Keep header'));
+    assert.ok(jsoncOut.includes('"type": "stdio"'));
+    assert.ok(jsoncOut.includes('"https://keep.example.org/mcp"'));
+
+    const vibePath = path.join(dir, 'vibe-stdio.toml');
+    fs.writeFileSync(vibePath, 'active_model = "devstral"\nmcp_servers = []\n');
+    writeClientConfig({
+      filePath: vibePath,
+      clientId: 'mistral-vibe',
+      slug: 'local-srv',
+      name: 'Local Srv',
+      transport: 'stdio',
+      stdioPackage: '@example/local',
+    });
+    const vibeOut = fs.readFileSync(vibePath, 'utf8');
+    assert.ok(vibeOut.includes('active_model = "devstral"'));
+    assert.equal(vibeOut.includes('mcp_servers = []'), false);
+    assert.ok(vibeOut.includes('transport = "stdio"'));
+    assert.ok(vibeOut.includes('args = ["-y", "@example/local"]'));
+
+    const yamlPath = path.join(dir, 'hermes-stdio.yaml');
+    const yamlInitial = 'mcp_servers:\n    keep_four:\n        url: "https://keep.example.org/mcp"\n    unmarked-stdio:\n        command: npx\n        args:\n            - "-y"\n            - "@example/old"\nprompt: |+\n  Keep blank\n\n';
+    fs.writeFileSync(yamlPath, yamlInitial);
+    writeClientConfig({
+      filePath: yamlPath,
+      clientId: 'hermes',
+      slug: 'local-srv',
+      name: 'Local Srv',
+      transport: 'stdio',
+      stdioPackage: '@example/local',
+    });
+    const yamlOut = fs.readFileSync(yamlPath, 'utf8');
+    assert.ok(yamlOut.includes('    keep_four:'));
+    assert.ok(yamlOut.includes('    local-srv:\n      command: npx\n      args:\n        - "-y"\n        - "@example/local"'));
+    assert.ok(yamlOut.endsWith('prompt: |+\n  Keep blank\n\n'));
+    removeClientConfig({ filePath: yamlPath, clientId: 'hermes', slug: 'unmarked-stdio' });
+    const yamlAfterRm = fs.readFileSync(yamlPath, 'utf8');
+    assert.equal(yamlAfterRm.includes('unmarked-stdio'), false);
+    assert.equal(yamlAfterRm.includes('@example/old'), false);
+    assert.ok(yamlAfterRm.includes('    local-srv:'));
+    assert.ok(yamlAfterRm.endsWith('prompt: |+\n  Keep blank\n\n'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('writeClientConfig and removeClientConfig dryRun previews make zero disk mutations', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-dryrun-'));
+  try {
+    // 1. Non-existent nested path creates neither parent dir nor file.
+    const nestedPath = path.join(dir, 'does-not-exist', 'nested', 'mcp.json');
+    const createPreview = writeClientConfig({
+      filePath: nestedPath,
+      clientId: 'claude',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      transport: 'stdio',
+      stdioPackage: '@example/demo',
+      dryRun: true,
+    });
+    assert.equal(createPreview.changed, true);
+    assert.equal(createPreview.backupPath, null);
+    assert.equal(createPreview.transport, 'stdio');
+    assert.deepEqual(JSON.parse(createPreview.preview), {
+      mcpServers: { 'demo-srv': { command: 'npx', args: ['-y', '@example/demo'] } },
+    });
+    assert.equal(fs.existsSync(path.join(dir, 'does-not-exist')), false);
+
+    // removeClientConfig dryRun on missing file.
+    const removeMissing = removeClientConfig({
+      filePath: nestedPath,
+      clientId: 'claude',
+      slug: 'demo-srv',
+      dryRun: true,
+    });
+    assert.equal(removeMissing.changed, false);
+    assert.equal(removeMissing.backupPath, null);
+    assert.equal(removeMissing.preview, null);
+
+    // 2. Existing 0o644 file stays untouched (content, mode, and zero backups) across change and no-op dry runs.
+    const existingPath = path.join(dir, 'existing.json');
+    const initial = JSON.stringify({ mcpServers: { keep: { url: 'https://keep.example.org/mcp' } } }, null, 2) + '\n';
+    fs.writeFileSync(existingPath, initial, { mode: 0o644 });
+    fs.chmodSync(existingPath, 0o644);
+
+    const writePreview = writeClientConfig({
+      filePath: existingPath,
+      clientId: 'claude',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      transport: 'stdio',
+      stdioPackage: '@example/demo',
+      dryRun: true,
+    });
+    assert.equal(writePreview.changed, true);
+    assert.equal(writePreview.backupPath, null);
+    assert.equal(fs.readFileSync(existingPath, 'utf8'), initial);
+    assert.equal(fs.statSync(existingPath).mode & 0o777, 0o644);
+    assert.equal(fs.readdirSync(dir).filter((f) => f.includes('.bak.')).length, 0);
+
+    // Apply write, widen mode to 0644, verify no-op dry run does not chmod or back up.
+    writeClientConfig({
+      filePath: existingPath,
+      clientId: 'claude',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      transport: 'stdio',
+      stdioPackage: '@example/demo',
+      backup: false,
+    });
+    const afterRealWrite = fs.readFileSync(existingPath, 'utf8');
+    fs.chmodSync(existingPath, 0o644);
+
+    const noopPreview = writeClientConfig({
+      filePath: existingPath,
+      clientId: 'claude',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      transport: 'stdio',
+      stdioPackage: '@example/demo',
+      dryRun: true,
+    });
+    assert.equal(noopPreview.changed, false);
+    assert.equal(noopPreview.backupPath, null);
+    assert.equal(noopPreview.preview, afterRealWrite);
+    assert.equal(fs.statSync(existingPath).mode & 0o777, 0o644);
+    assert.equal(fs.readdirSync(dir).filter((f) => f.includes('.bak.')).length, 0);
+
+    const removePreview = removeClientConfig({
+      filePath: existingPath,
+      clientId: 'claude',
+      slug: 'demo-srv',
+      dryRun: true,
+    });
+    assert.equal(removePreview.changed, true);
+    assert.equal(removePreview.backupPath, null);
+    assert.equal(removePreview.preview.includes('demo-srv'), false);
+    assert.equal(removePreview.preview.includes('keep'), true);
+    assert.equal(fs.readFileSync(existingPath, 'utf8'), afterRealWrite);
+    assert.equal(fs.readdirSync(dir).filter((f) => f.includes('.bak.')).length, 0);
+
+    const removeNoopPreview = removeClientConfig({
+      filePath: existingPath,
+      clientId: 'claude',
+      slug: 'not-present',
+      dryRun: true,
+    });
+    assert.equal(removeNoopPreview.changed, false);
+    assert.equal(removeNoopPreview.backupPath, null);
+    assert.equal(removeNoopPreview.preview, afterRealWrite);
+
+    // 3. Symlink refusal still applies during dryRun.
+    if (process.platform !== 'win32') {
+      const linkPath = path.join(dir, 'link.json');
+      fs.symlinkSync(existingPath, linkPath);
+      assert.throws(
+        () => writeClientConfig({
+          filePath: linkPath,
+          clientId: 'claude',
+          slug: 'demo-srv',
+          name: 'Demo Server',
+          transport: 'stdio',
+          stdioPackage: '@example/demo',
+          dryRun: true,
+        }),
+        /symbolic link/,
+      );
+      assert.throws(
+        () => removeClientConfig({
+          filePath: linkPath,
+          clientId: 'claude',
+          slug: 'demo-srv',
+          dryRun: true,
+        }),
+        /symbolic link/,
+      );
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('connect/writer.mjs and connect/cli.mjs never import child_process or spawn npx', () => {
+  for (const rel of ['./writer.mjs', './cli.mjs']) {
+    const source = fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
+    assert.equal(source.includes('child_process'), false, `${rel} must not reference child_process`);
+    assert.equal(/\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(/.test(source), false, `${rel} must not invoke process spawners`);
+  }
+});
+
+test('parseConnectCli and runConnectCli handle list, connect, disconnect, help, and error cases', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-cli-'));
+  const homeDir = path.join(dir, 'home');
+  const cwd = path.join(dir, 'cwd');
+  const xdgConfig = path.join(dir, 'xdg-config');
+  const xdgData = path.join(dir, 'xdg-data');
+  for (const d of [homeDir, cwd, xdgConfig, xdgData]) {
+    fs.mkdirSync(d, { recursive: true });
+  }
+
+  const runtimeOpts = {
+    platform: process.platform === 'win32' ? 'win32' : (process.platform === 'darwin' ? 'darwin' : 'linux'),
+    homeDir,
+    cwd,
+    env: { XDG_CONFIG_HOME: xdgConfig, XDG_DATA_HOME: xdgData },
+  };
+
+  try {
+    // Parse checks (including --flag=value).
+    assert.equal(parseConnectCli(['--help']).command, 'help');
+    assert.equal(parseConnectCli(['list', '--installed']).installed, true);
+    const parsedConnect = parseConnectCli([
+      'connect',
+      '--client=claude-code',
+      '--slug', 'demo-srv',
+      '--name', 'Demo Server',
+      '--stdio=@example/demo',
+      '--dry-run',
+      '--no-backup',
+    ]);
+    assert.deepEqual(parsedConnect, {
+      command: 'connect',
+      clientId: 'claude-code',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      transport: 'stdio',
+      mcpUrl: null,
+      stdioPackage: '@example/demo',
+      filePath: null,
+      dryRun: true,
+      backup: false,
+      quiet: false,
+    });
+
+    // Error paths.
+    assert.throws(() => parseConnectCli([]), /Missing command/);
+    assert.throws(() => parseConnectCli(['bogus']), /Unknown command/);
+    assert.throws(() => parseConnectCli(['list', '--bogus']), /Unknown flag/);
+    assert.throws(() => parseConnectCli(['connect', '--client', 'claude', '--slug', 'a', '--name', 'A']), /--url.*--stdio/);
+    assert.throws(() => parseConnectCli(['connect', '--client', 'claude', '--slug', 'a', '--name', 'A', '--url', 'https://a.example/mcp', '--stdio', '@a/b']), /not both/);
+    assert.throws(() => parseConnectCli(['connect', '--client', 'claude', '--slug', 'a', '--name', 'A', '--url']), /Missing value/);
+    assert.throws(() => parseConnectCli(['connect', '--client=claude', '--slug=a', '--name=A', '--url=']), /Missing value/);
+    assert.throws(() => parseConnectCli(['disconnect', '--client', 'claude']), /--slug/);
+    assert.throws(() => runConnectCli(['connect', '--client', 'boodlebox', '--slug', 'demo', '--name', 'Demo', '--url', 'https://demo.example.org/mcp'], runtimeOpts), /portal/);
+    assert.throws(() => runConnectCli(['disconnect', '--client', 'm365-copilot', '--slug', 'demo'], runtimeOpts), /portal/);
+
+    // Help & list.
+    assert.equal(runConnectCli(['--help']).command, 'help');
+    const allList = runConnectCli(['list'], runtimeOpts);
+    assert.equal(allList.count, 23);
+    assert.equal(allList.clients.filter((c) => c.writable).length, 21);
+    assert.equal(runConnectCli(['list', '--installed'], runtimeOpts).count, 0);
+
+    // Default OS path resolution including claude-code alias (~/.claude.json).
+    const claudeCodePath = resolveClientConfigPath('claude-code', runtimeOpts);
+    assert.ok(claudeCodePath);
+    const dryRes = runConnectCli([
+      'connect', '--client', 'claude-code', '--slug', 'demo-srv', '--name', 'Demo Server',
+      '--stdio', '@example/demo', '--dry-run',
+    ], runtimeOpts);
+    assert.equal(dryRes.changed, true);
+    assert.equal(dryRes.filePath, claudeCodePath);
+    assert.equal(fs.existsSync(claudeCodePath), false);
+
+    const writeRes = runConnectCli([
+      'connect', '--client', 'claude-code', '--slug', 'demo-srv', '--name', 'Demo Server',
+      '--stdio', '@example/demo',
+    ], runtimeOpts);
+    assert.equal(writeRes.changed, true);
+    assert.equal(writeRes.clientId, 'claude');
+    assert.equal(writeRes.filePath, claudeCodePath);
+    assert.equal(fs.existsSync(claudeCodePath), true);
+
+    const installedAfter = runConnectCli(['list', '--installed'], runtimeOpts);
+    assert.deepEqual(installedAfter.clients.map((c) => c.id), ['claude']);
+
+    const rmRes = runConnectCli(['disconnect', '--client', 'claude-code', '--slug', 'demo-srv'], runtimeOpts);
+    assert.equal(rmRes.changed, true);
+    assert.equal(rmRes.filePath, claudeCodePath);
+    assert.equal(Object.hasOwn(JSON.parse(fs.readFileSync(claudeCodePath, 'utf8')).mcpServers, 'demo-srv'), false);
+
+    // Explicit --file override with remote --url and --no-backup.
+    const explicitFile = path.join(dir, 'custom.json');
+    const urlRes = runConnectCli([
+      'connect', '--client', 'gemini', '--slug', 'remote-srv', '--name', 'Remote Server',
+      '--url', 'https://remote.example.org/mcp', '--file', explicitFile, '--no-backup',
+    ], runtimeOpts);
+    assert.equal(urlRes.changed, true);
+    assert.equal(urlRes.transport, 'streamable-http');
+    assert.equal(urlRes.remoteConfigKind, 'geminiHttpUrl');
+    assert.equal(urlRes.backupPath, null);
+    assert.deepEqual(JSON.parse(fs.readFileSync(explicitFile, 'utf8')), {
+      mcpServers: { 'remote-srv': { httpUrl: 'https://remote.example.org/mcp' } },
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('connect/cli.mjs executes directly through a symlink like npm .bin', () => {
+  if (process.platform === 'win32') return;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-bin-'));
+  const homeDir = path.join(dir, 'home');
+  const xdgConfig = path.join(dir, 'xdg-config');
+  const xdgData = path.join(dir, 'xdg-data');
+  const cwd = path.join(dir, 'cwd');
+  for (const d of [homeDir, xdgConfig, xdgData, cwd]) {
+    fs.mkdirSync(d, { recursive: true });
+  }
+
+  try {
+    const cliTarget = path.resolve(path.dirname(new URL(import.meta.url).pathname), 'cli.mjs');
+    const symlinkBin = path.join(dir, 'ai-connectors-connect');
+    fs.symlinkSync(cliTarget, symlinkBin);
+
+    const env = {
+      PATH: process.env.PATH,
+      HOME: homeDir,
+      XDG_CONFIG_HOME: xdgConfig,
+      XDG_DATA_HOME: xdgData,
+    };
+
+    const helpRun = spawnSync(symlinkBin, ['--help'], { cwd, env, encoding: 'utf8' });
+    assert.equal(helpRun.status, 0, helpRun.stderr);
+    assert.match(helpRun.stdout, /ai-connectors-connect/);
+
+    const listStdout = execFileSync(symlinkBin, ['list'], { cwd, env, encoding: 'utf8' });
+    assert.equal(JSON.parse(listStdout).count, 23);
+
+    const targetFile = path.join(dir, 'hermes.yaml');
+    const dryStdout = execFileSync(
+      symlinkBin,
+      ['connect', '--client', 'hermes', '--slug', 'demo-srv', '--name', 'Demo', '--stdio', '@example/demo', '--file', targetFile, '--dry-run'],
+      { cwd, env, encoding: 'utf8' },
+    );
+    assert.equal(JSON.parse(dryStdout).changed, true);
+    assert.equal(fs.existsSync(targetFile), false);
+
+    const connectStdout = execFileSync(
+      symlinkBin,
+      ['connect', '--client', 'hermes', '--slug', 'demo-srv', '--name', 'Demo', '--stdio', '@example/demo', '--file', targetFile],
+      { cwd, env, encoding: 'utf8' },
+    );
+    assert.equal(JSON.parse(connectStdout).changed, true);
+    assert.equal(fs.statSync(targetFile).mode & 0o777, 0o600);
+
+    const disconnectStdout = execFileSync(
+      symlinkBin,
+      ['disconnect', '--client', 'hermes', '--slug', 'demo-srv', '--file', targetFile],
+      { cwd, env, encoding: 'utf8' },
+    );
+    assert.equal(JSON.parse(disconnectStdout).changed, true);
+
+    const badRun = spawnSync(symlinkBin, [], { cwd, env, encoding: 'utf8' });
+    assert.equal(badRun.status, 2);
+    assert.match(badRun.stderr, /Missing command/);
+
+    const portalRun = spawnSync(
+      symlinkBin,
+      ['connect', '--client', 'boodlebox', '--slug', 'demo', '--name', 'Demo', '--url', 'https://demo.example.org/mcp'],
+      { cwd, env, encoding: 'utf8' },
+    );
+    assert.equal(portalRun.status, 2);
+    assert.match(portalRun.stderr, /portal/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
