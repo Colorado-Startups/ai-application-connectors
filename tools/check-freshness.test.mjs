@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: Apache-2.0
+// Offline unit tests for tools/check-freshness.mjs (zero real network calls).
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  checkDocUrl,
+  checkOidcDiscovery,
+  checkStaleDates,
+  formatMarkdownSummary,
+  runFreshnessAudit,
+  safeFetchWithRedirectGuard,
+} from './check-freshness.mjs';
+
+function makeResponse(status, { headers = {}, jsonBody = null } = {}) {
+  const headerMap = new Map(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
+  return {
+    status,
+    headers: {
+      get: (name) => headerMap.get(String(name).toLowerCase()) ?? null,
+    },
+    body: {
+      cancel: async () => {},
+    },
+    json: async () => jsonBody,
+  };
+}
+
+test('safeFetchWithRedirectGuard follows safe HTTPS redirects and blocks HTTP, PRC, credentials, and loops', async () => {
+  const calls = [];
+  const okFetch = async (url) => {
+    calls.push(url);
+    if (url === 'https://start.example.org/doc') {
+      return makeResponse(302, { headers: { location: '/final' } });
+    }
+    return makeResponse(200);
+  };
+  const ok = await safeFetchWithRedirectGuard('https://start.example.org/doc', { fetchImpl: okFetch });
+  assert.equal(ok.res.status, 200);
+  assert.equal(ok.finalUrl, 'https://start.example.org/final');
+  assert.equal(ok.hops, 1);
+  assert.deepEqual(calls, ['https://start.example.org/doc', 'https://start.example.org/final']);
+
+  // Reject HTTP downgrade redirect without fetching the HTTP URL.
+  const downgradeCalls = [];
+  await assert.rejects(
+    () => safeFetchWithRedirectGuard('https://start.example.org/doc', {
+      fetchImpl: async (url) => {
+        downgradeCalls.push(url);
+        return makeResponse(301, { headers: { location: 'http://insecure.example.org/doc' } });
+      },
+    }),
+    /Non-HTTPS URL blocked/,
+  );
+  assert.deepEqual(downgradeCalls, ['https://start.example.org/doc']);
+
+  // Reject PRC-host redirect on intermediate hop without sending request to PRC host.
+  const prcCalls = [];
+  await assert.rejects(
+    () => safeFetchWithRedirectGuard('https://start.example.org/doc', {
+      fetchImpl: async (url) => {
+        prcCalls.push(url);
+        return makeResponse(302, { headers: { location: 'https://chat.deepseek.com/redirect' } });
+      },
+    }),
+    /PRC-blocked host refused/,
+  );
+  assert.deepEqual(prcCalls, ['https://start.example.org/doc']);
+
+  // Reject redirect loop past maxRedirects.
+  await assert.rejects(
+    () => safeFetchWithRedirectGuard('https://loop.example.org/0', {
+      maxRedirects: 2,
+      fetchImpl: async (url) => makeResponse(302, { headers: { location: `${url}x` } }),
+    }),
+    /Exceeded max redirects/,
+  );
+
+  // Reject embedded credentials before calling fetch.
+  await assert.rejects(
+    () => safeFetchWithRedirectGuard('https://user:pass@example.org/doc', {
+      fetchImpl: async () => {
+        throw new Error('must not be called');
+      },
+    }),
+    /embedded credentials/,
+  );
+});
+
+test('checkDocUrl handles 2xx, HEAD 405 fallback to GET, and 404/network errors', async () => {
+  const methods = [];
+  const fallback = await checkDocUrl(
+    { id: 'demo', docUrl: 'https://example.org/docs' },
+    {
+      kind: 'client',
+      fetchImpl: async (_url, init) => {
+        methods.push(init.method);
+        return init.method === 'HEAD' ? makeResponse(405) : makeResponse(200);
+      },
+    },
+  );
+  assert.equal(fallback.ok, true);
+  assert.equal(fallback.status, 200);
+  assert.deepEqual(methods, ['HEAD', 'GET']);
+
+  const notFound = await checkDocUrl(
+    { id: 'missing', docUrl: 'https://example.org/404' },
+    { kind: 'oauth', fetchImpl: async () => makeResponse(404) },
+  );
+  assert.equal(notFound.ok, false);
+  assert.equal(notFound.status, 404);
+  assert.match(notFound.error, /404/);
+
+  const netErr = await checkDocUrl(
+    { id: 'offline', docUrl: 'https://example.org/offline' },
+    {
+      kind: 'client',
+      fetchImpl: async () => {
+        throw new Error('ECONNREFUSED');
+      },
+    },
+  );
+  assert.equal(netErr.ok, false);
+  assert.equal(netErr.status, null);
+  assert.match(netErr.error, /ECONNREFUSED/);
+});
+
+test('checkOidcDiscovery detects endpoint matches and mismatches', async () => {
+  const provider = {
+    id: 'demo-idp',
+    oidc: true,
+    issuer: 'https://idp.example.org/',
+    authorizeUrl: 'https://idp.example.org/oauth/authorize',
+    tokenUrl: 'https://idp.example.org/oauth/token',
+    jwksUrl: 'https://idp.example.org/jwks.json',
+  };
+
+  const matched = await checkOidcDiscovery(provider, {
+    fetchImpl: async (url) => {
+      assert.equal(url, 'https://idp.example.org/.well-known/openid-configuration');
+      return makeResponse(200, {
+        jsonBody: {
+          authorization_endpoint: 'https://idp.example.org/oauth/authorize',
+          token_endpoint: 'https://idp.example.org/oauth/token',
+          jwks_uri: 'https://idp.example.org/jwks.json',
+        },
+      });
+    },
+  });
+  assert.equal(matched.ok, true);
+  assert.deepEqual(matched.mismatches, []);
+
+  const drifted = await checkOidcDiscovery(provider, {
+    fetchImpl: async () => makeResponse(200, {
+      jsonBody: {
+        authorization_endpoint: 'https://idp.example.org/v2/authorize',
+        token_endpoint: 'https://idp.example.org/oauth/token',
+        jwks_uri: 'https://idp.example.org/jwks.json',
+      },
+    }),
+  });
+  assert.equal(drifted.ok, false);
+  assert.equal(drifted.mismatches.length, 1);
+  assert.equal(drifted.mismatches[0].field, 'authorization_endpoint');
+});
+
+test('checkStaleDates and runFreshnessAudit summarize clean and drifted reports in Markdown', async () => {
+  const now = new Date('2026-12-29T00:00:00Z');
+  const stale = checkStaleDates(
+    [
+      { id: 'fresh', checkedAt: '2026-12-01' },
+      { id: 'old', checkedAt: '2026-09-01' },
+    ],
+    'client',
+    { now, maxAgeDays: 90 },
+  );
+  assert.equal(stale[0].stale, false);
+  assert.equal(stale[1].stale, true);
+  assert.ok(stale[1].ageDays > 90);
+
+  const report = await runFreshnessAudit({
+    clients: [{ id: 'c1', docUrl: 'https://c1.example.org/docs', checkedAt: '2026-12-29' }],
+    providers: [{
+      id: 'p1',
+      oidc: true,
+      issuer: 'https://p1.example.org',
+      authorizeUrl: 'https://p1.example.org/auth',
+      tokenUrl: 'https://p1.example.org/token',
+      jwksUrl: null,
+      docUrl: 'https://p1.example.org/docs',
+      checkedAt: '2026-08-01',
+    }],
+    now,
+    maxAgeDays: 90,
+    fetchImpl: async (url) => {
+      if (url.endsWith('/.well-known/openid-configuration')) {
+        return makeResponse(200, {
+          jsonBody: {
+            authorization_endpoint: 'https://p1.example.org/auth',
+            token_endpoint: 'https://p1.example.org/token-v2',
+          },
+        });
+      }
+      return makeResponse(200);
+    },
+  });
+
+  assert.equal(report.ok, false);
+  assert.equal(report.counts.docsChecked, 2);
+  assert.equal(report.counts.docFailures, 0);
+  assert.equal(report.counts.oidcChecked, 1);
+  assert.equal(report.counts.oidcFailures, 1);
+  assert.equal(report.counts.staleDates, 1);
+  assert.equal(report.counts.totalFindings, 2);
+
+  const md = formatMarkdownSummary(report);
+  assert.match(md, /## Registry Freshness Audit/);
+  assert.match(md, /### OIDC Discovery Findings/);
+  assert.match(md, /### Stale Dates/);
+  assert.match(md, /token_endpoint/);
+});

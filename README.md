@@ -97,7 +97,7 @@ const recipe = renderClientRecipe(hermes, {
 | `AAC-10` | `P1` | Add stdio transport writes, dry-run diffs, and universal `connect` CLI | Done |
 | `AAC-11` | `P2` | Add Cloudflare `workerd` and Node 24/26 portability verification to CI | Done |
 | `AAC-12` | `P2` | Publish Draft 2020-12 JSON Schemas for non-JS and Rust consumers | Done |
-| `AAC-13` | `P3` | Add registry freshness, doc URL, and OIDC discovery drift audit | Todo |
+| `AAC-13` | `P3` | Add registry freshness, doc URL, and OIDC discovery drift audit | Done |
 
 ## Local Checks
 
@@ -107,6 +107,12 @@ npm run typecheck
 npm test
 npm run test:workerd
 npm run check:pack
+```
+
+Optional live audit (never runs during `npm test` or PR CI):
+
+```bash
+npm run audit:freshness
 ```
 
 ## Security & License
