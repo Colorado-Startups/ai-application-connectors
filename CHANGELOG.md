@@ -8,6 +8,20 @@ All notable changes to `@colorado-startups/ai-application-connectors` are record
 - Starting at `1.0.0`: follows [Semantic Versioning 2.0.0](https://semver.org/).
 - Git release tags use the form `vX.Y.Z` and must match `package.json` `version`.
 
+## [0.2.0] - 2026-12-29
+
+Minor release shipping cross-platform OS config path resolution and symlink-safe detection (`AAC-9`), `transport: 'stdio'` config writes and `dryRun: true` previews (`AAC-10`), and the zero-dependency `ai-connectors-connect` CLI `bin` (`#38`, `#39`).
+
+### Added
+
+- **Per-OS `configPaths` and symlink-safe detection (`AAC-9`, `#38`)**: Added `configPaths` (`darwin`, `linux`, `win32`) templates to all 21 file-based clients (`null` on both portal-only clients) and `CONFIG_PLATFORMS` in `@colorado-startups/ai-application-connectors/registry` (and root `.`), plus `resolveClientConfigPath()` (with `claude-code` alias handling and isolated env lookups) and `lstatSync`-only symlink-safe `detectInstalledClients()` in `@colorado-startups/ai-application-connectors/connect`.
+- **Stdio transport writes and `dryRun: true` previews (`AAC-10`, `#39`)**: Added `transport: 'stdio'` support across all 13 `remoteConfigKind`s (all 21 file-based clients) matching `renderClientRecipe(...).stdioConfig`, zero `child_process` imports and zero `npx` spawning, strict `PACKAGE_RE` / `..` / control-char guards, fail-closed `transport`/`mcpUrl`/`stdioPackage` mutual exclusion before disk access, array-aware `jsonDeepEqual`, and `dryRun: true` previews on both `writeClientConfig` and `removeClientConfig` with zero disk mutations.
+- **`ai-connectors-connect` CLI `bin` (`AAC-10`, `#39`)**: Added executable zero-dep `connect/cli.mjs` supporting `list [--installed]`, `connect`, and `disconnect` (reusing `resolveClientConfigPath()` and installed Claude Code fallback when `--file` is omitted), rejecting blank/duplicate flags and portal-only clients with exit code `2`.
+
+### Changed
+
+- **Roadmap docs sync (`AAC-7`, `#36`, `#37`)**: Marked `AAC-7` `Done` (`0 in 0 repos`) and synced `AAC-8` status in `README.md`.
+
 ## [0.1.2] - 2026-12-29
 
 Patch release fixing unsupported stdioPackage validation, YAML |+/>+ trailing blank-line preservation, CLI top-level tools inheritance, pack/index.d.ts typecheck coverage, and TypeScript 7.0.2 dev tooling (#32, #33, #2).
