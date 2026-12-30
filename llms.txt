@@ -17,6 +17,8 @@
 - `./registry` -> `registry/index.mjs` / `registry/index.d.ts` (zero `node:*` imports)
 - `./registry/ai-clients.json`
 - `./registry/oauth-providers.json`
+- `./schema/ai-clients.schema.json` (Draft 2020-12 JSON Schema)
+- `./schema/oauth-providers.schema.json` (Draft 2020-12 JSON Schema)
 - `./connect` -> `connect/index.mjs` / `connect/index.d.ts` (Node-only `node:fs`/`node:os`/`node:crypto`/`node:path` cross-platform `resolveClientConfigPath()`, `lstatSync`-only symlink-safe `detectInstalledClients()`, `transport: 'stdio'` writes across all 21 file-based clients without spawning `npx`, `dryRun: true` previews, `parseConnectCli()`/`runConnectCli()`, and atomic `0600` JSONC/TOML/YAML MCP config writer including `vibeTomlArray` `[[mcp_servers]]` support, symlink refusal, and `.bak` backups)
 - `./pack` -> `pack/index.mjs` / `pack/index.d.ts` (Node-only `node:zlib`/`node:fs`/`node:path` deterministic ZIP builder, `crc32`, `server.json`, `.mcpb`, OpenAI Plugin ZIP, M365 Copilot `v1.24`/`v1.4`/`v2.4`, Claude Directory, and `--directory-bundle` CLI)
 - `bin`: `ai-connectors-connect` -> `connect/cli.mjs` and `ai-connectors-pack` -> `pack/cli.mjs` (executable `#!/usr/bin/env node`, symlink-safe direct-invocation guard)

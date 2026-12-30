@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Colorado-Startups/ai-application-connectors/main/schema/oauth-providers.schema.json",
+  "title": "AI Application Connectors OAuth/OIDC Provider Registry",
+  "description": "Draft 2020-12 schema for registry/oauth-providers.json (public OAuth 2.0 / OIDC capability metadata, zero secrets).",
+  "type": "object",
+  "required": ["schemaVersion", "checkedAt", "providers"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "checkedAt": {
+      "$ref": "#/$defs/date"
+    },
+    "providers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/oauthProvider"
+      }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "httpsUrl": {
+      "type": "string",
+      "description": "Case-insensitive https:// URL without embedded credentials, whitespace, or control characters (allows internationalized Unicode URLs matching WHATWG URL parsing). Consumers should also run a full URL parser and PRC host check.",
+      "pattern": "^[Hh][Tt][Tt][Pp][Ss]://(?:\\[[0-9A-Fa-f:.]+\\]|[^/?#@:\\s\\u0000-\\u001f]+)(?::[0-9]{1,5})?(?:[/?#][^\\s\\u0000-\\u001f]*)?$"
+    },
+    "nullableHttpsUrl": {
+      "anyOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/httpsUrl" }
+      ]
+    },
+    "oauthProvider": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "tier",
+        "shortNote",
+        "authorizeUrl",
+        "tokenUrl",
+        "userinfoUrl",
+        "jwksUrl",
+        "issuer",
+        "scope",
+        "pkce",
+        "responseMode",
+        "clientAuth",
+        "oidc",
+        "docUrl",
+        "checkedAt"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["featured", "ai-app", "community"]
+        },
+        "shortNote": {
+          "type": "string",
+          "minLength": 1
+        },
+        "authorizeUrl": { "$ref": "#/$defs/httpsUrl" },
+        "tokenUrl": { "$ref": "#/$defs/httpsUrl" },
+        "userinfoUrl": { "$ref": "#/$defs/nullableHttpsUrl" },
+        "jwksUrl": { "$ref": "#/$defs/nullableHttpsUrl" },
+        "issuer": { "$ref": "#/$defs/nullableHttpsUrl" },
+        "scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pkce": { "type": "boolean" },
+        "responseMode": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "string", "enum": ["form_post"] }
+          ]
+        },
+        "clientAuth": {
+          "type": "string",
+          "enum": [
+            "client_secret_post",
+            "client_secret_basic",
+            "apple_client_secret_jwt",
+            "pkce_public_or_basic"
+          ]
+        },
+        "oidc": { "type": "boolean" },
+        "docUrl": { "$ref": "#/$defs/httpsUrl" },
+        "checkedAt": { "$ref": "#/$defs/date" }
+      }
+    }
+  }
+}

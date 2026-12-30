@@ -11,7 +11,7 @@ flowchart LR
   API --> WEB["coloradostartups.org /connect (AAC-8)"]
 ```
 
-## What Ships Now (`AAC-1`, `AAC-2`, `AAC-3`, `AAC-5`, `AAC-8`, `AAC-9`, `AAC-10`)
+## What Ships Now (`AAC-1`, `AAC-2`, `AAC-3`, `AAC-5`, `AAC-8`, `AAC-9`, `AAC-10`, `AAC-11`, `AAC-12`)
 
 | Module | Export / File | Purpose |
 | --- | --- | --- |
@@ -21,6 +21,7 @@ flowchart LR
 | Atomic `0600` config writers, path detection & CLI (`AAC-2`, `AAC-9`, `AAC-10`) | [`connect/index.mjs`](connect/index.mjs), [`connect/paths.mjs`](connect/paths.mjs), [`connect/writer.mjs`](connect/writer.mjs), [`connect/cli.mjs`](connect/cli.mjs) | Node-only subpath (`@colorado-startups/ai-application-connectors/connect`) and `ai-connectors-connect` CLI `bin` (`list`, `connect`, `disconnect`) for cross-platform `resolveClientConfigPath()`, `lstatSync`-only symlink-safe `detectInstalledClients()`, `transport: 'stdio'` writes across all 21 file-based clients (never spawning `npx`), `dryRun: true` previews, and comment-preserving JSONC, TOML (keyed `[mcp_servers.<slug>]` and `[[mcp_servers]]` arrays for Mistral Vibe), and indent-aware YAML upserts/removals with symlink refusal, mode `0600` enforcement, and timestamped `.bak` backups |
 | Zero-dep ZIP & directory packagers (`AAC-3`) | [`pack/index.mjs`](pack/index.mjs), [`pack/zip.mjs`](pack/zip.mjs), [`pack/manifests.mjs`](pack/manifests.mjs), [`pack/cli.mjs`](pack/cli.mjs) | Node-only subpath (`@colorado-startups/ai-application-connectors/pack`) and `ai-connectors-pack` CLI `bin` for deterministic ZIP builds (`crc32`, path-traversal guards), `server.json`, `.mcpb`, OpenAI Plugin ZIP, M365 Copilot `v1.24`/`v1.4`/`v2.4` (with `1.19`/`v1.3` option), Claude Directory, and multi-directory CLI (`--directory-bundle`) |
 | Release & tarball verification (`AAC-5`) | [`tools/check-pack.mjs`](tools/check-pack.mjs), [`CHANGELOG.md`](CHANGELOG.md), [`.github/workflows/release.yml`](.github/workflows/release.yml) | Offline tarball install, `files` allowlist and subpath verification (`npm run check:pack`), release changelog, and tag-triggered OIDC trusted npm publishing (`--provenance`) |
+| Draft 2020-12 JSON Schemas (`AAC-12`) | [`schema/ai-clients.schema.json`](schema/ai-clients.schema.json), [`schema/oauth-providers.schema.json`](schema/oauth-providers.schema.json) | Canonical Draft 2020-12 schemas mirroring `validateRegistry()` and `validateOAuthProvidersRegistry()` for Rust/Tauri, Python/Go, and JSON editors |
 | Type declarations | [`registry/index.d.ts`](registry/index.d.ts), [`connect/index.d.ts`](connect/index.d.ts), [`pack/index.d.ts`](pack/index.d.ts), [`index.d.ts`](index.d.ts) | Strict TypeScript definitions |
 
 ## Tier Breakdown (23 AI Applications)
@@ -95,7 +96,7 @@ const recipe = renderClientRecipe(hermes, {
 | `AAC-9` | `P1` | Add cross-platform OS config path resolution and installed client detection | Done |
 | `AAC-10` | `P1` | Add stdio transport writes, dry-run diffs, and universal `connect` CLI | Done |
 | `AAC-11` | `P2` | Add Cloudflare `workerd` and Node 24/26 portability verification to CI | Done |
-| `AAC-12` | `P2` | Publish Draft 2020-12 JSON Schemas for non-JS and Rust consumers | Todo |
+| `AAC-12` | `P2` | Publish Draft 2020-12 JSON Schemas for non-JS and Rust consumers | Done |
 | `AAC-13` | `P3` | Add registry freshness, doc URL, and OIDC discovery drift audit | Todo |
 
 ## Local Checks
