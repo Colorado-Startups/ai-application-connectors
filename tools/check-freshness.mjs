@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AI_CLIENTS, OAUTH_PROVIDERS, isBlockedPrcHost } from '../registry/index.mjs';
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-const HEAD_FALLBACK_STATUSES = new Set([403, 405, 501]);
+const HEAD_FALLBACK_STATUSES = new Set([403, 404, 405, 501]);
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 function isPrivateOrLoopbackIpv4(octets) {
@@ -289,6 +289,9 @@ export async function runFreshnessAudit({
   }
 
   const oidcTargets = providers.filter((p) => p.oidc === true && typeof p.issuer === 'string' && p.issuer.length > 0);
+  const oidcSkipped = providers
+    .filter((p) => p.oidc === true && (typeof p.issuer !== 'string' || p.issuer.length === 0))
+    .map((p) => ({ id: p.id, reason: 'issuer unset in registry' }));
   const oidcResults = [];
   for (const provider of oidcTargets) {
     oidcResults.push(await checkOidcDiscovery(provider, fetchOpts));
@@ -312,6 +315,7 @@ export async function runFreshnessAudit({
       docsChecked: docResults.length,
       docFailures: docFailures.length,
       oidcChecked: oidcResults.length,
+      oidcSkipped: oidcSkipped.length,
       oidcFailures: oidcFailures.length,
       datesChecked: staleResults.length,
       staleDates: staleFailures.length,
@@ -319,6 +323,7 @@ export async function runFreshnessAudit({
     },
     docResults,
     oidcResults,
+    oidcSkipped,
     staleResults,
   };
 }
@@ -341,7 +346,7 @@ export function formatMarkdownSummary(report) {
     '| Check | Checked | Findings |',
     '| --- | --- | --- |',
     `| Doc URLs | ${report.counts.docsChecked} | ${report.counts.docFailures} |`,
-    `| OIDC discovery | ${report.counts.oidcChecked} | ${report.counts.oidcFailures} |`,
+    `| OIDC discovery | ${report.counts.oidcChecked} (${report.counts.oidcSkipped ?? 0} skipped) | ${report.counts.oidcFailures} |`,
     `| \`checkedAt\` (> ${report.maxAgeDays}d) | ${report.counts.datesChecked} | ${report.counts.staleDates} |`,
     '',
   ];
@@ -363,6 +368,14 @@ export function formatMarkdownSummary(report) {
         ? f.mismatches.map((m) => `${m.field}: expected ${m.expected}, got ${m.actual}`).join('; ')
         : f.error;
       lines.push(`| \`${mdCell(f.id)}\` | ${mdCell(f.discoveryUrl)} | ${mdCell(detail)} |`);
+    }
+    lines.push('');
+  }
+
+  if (Array.isArray(report.oidcSkipped) && report.oidcSkipped.length > 0) {
+    lines.push('### OIDC Discovery Skipped (No Issuer Configured)', '', '| Provider | Reason |', '| --- | --- |');
+    for (const s of report.oidcSkipped) {
+      lines.push(`| \`${mdCell(s.id)}\` | ${mdCell(s.reason)} |`);
     }
     lines.push('');
   }

@@ -127,6 +127,16 @@ test('checkDocUrl handles 2xx, HEAD 405 fallback to GET, and 404/network errors'
   assert.equal(fallback.status, 200);
   assert.deepEqual(methods, ['HEAD', 'GET']);
 
+  const fallback404 = await checkDocUrl(
+    { id: 'head-404', docUrl: 'https://example.org/docs-404' },
+    {
+      kind: 'oauth',
+      fetchImpl: async (_url, init) => (init.method === 'HEAD' ? makeResponse(404) : makeResponse(200)),
+    },
+  );
+  assert.equal(fallback404.ok, true);
+  assert.equal(fallback404.status, 200);
+
   const notFound = await checkDocUrl(
     { id: 'missing', docUrl: 'https://example.org/404' },
     { kind: 'oauth', fetchImpl: async () => makeResponse(404) },
@@ -219,16 +229,28 @@ test('checkStaleDates and runFreshnessAudit summarize clean and drifted reports 
 
   const report = await runFreshnessAudit({
     clients: [{ id: 'c1', docUrl: 'https://c1.example.org/docs', checkedAt: '2026-12-29' }],
-    providers: [{
-      id: 'p1',
-      oidc: true,
-      issuer: 'https://p1.example.org',
-      authorizeUrl: 'https://p1.example.org/auth',
-      tokenUrl: 'https://p1.example.org/token',
-      jwksUrl: null,
-      docUrl: 'https://p1.example.org/docs',
-      checkedAt: '2026-08-01',
-    }],
+    providers: [
+      {
+        id: 'p1',
+        oidc: true,
+        issuer: 'https://p1.example.org',
+        authorizeUrl: 'https://p1.example.org/auth',
+        tokenUrl: 'https://p1.example.org/token',
+        jwksUrl: null,
+        docUrl: 'https://p1.example.org/docs',
+        checkedAt: '2026-08-01',
+      },
+      {
+        id: 'p2',
+        oidc: true,
+        issuer: null,
+        authorizeUrl: 'https://p2.example.org/auth',
+        tokenUrl: 'https://p2.example.org/token',
+        jwksUrl: null,
+        docUrl: 'https://p2.example.org/docs',
+        checkedAt: '2026-12-29',
+      },
+    ],
     now,
     maxAgeDays: 90,
     fetchImpl: async (url) => {
@@ -246,9 +268,10 @@ test('checkStaleDates and runFreshnessAudit summarize clean and drifted reports 
   });
 
   assert.equal(report.ok, false);
-  assert.equal(report.counts.docsChecked, 2);
+  assert.equal(report.counts.docsChecked, 3);
   assert.equal(report.counts.docFailures, 0);
   assert.equal(report.counts.oidcChecked, 1);
+  assert.equal(report.counts.oidcSkipped, 1);
   assert.equal(report.counts.oidcFailures, 1);
   assert.equal(report.counts.staleDates, 1);
   assert.equal(report.counts.totalFindings, 2);
@@ -256,6 +279,8 @@ test('checkStaleDates and runFreshnessAudit summarize clean and drifted reports 
   const md = formatMarkdownSummary(report);
   assert.match(md, /## Registry Freshness Audit/);
   assert.match(md, /### OIDC Discovery Findings/);
+  assert.match(md, /### OIDC Discovery Skipped/);
+  assert.match(md, /`p2`/);
   assert.match(md, /### Stale Dates/);
   assert.match(md, /token_endpoint/);
 
