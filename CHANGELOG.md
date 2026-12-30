@@ -8,6 +8,16 @@ All notable changes to `@colorado-startups/ai-application-connectors` are record
 - Starting at `1.0.0`: follows [Semantic Versioning 2.0.0](https://semver.org/).
 - Git release tags use the form `vX.Y.Z` and must match `package.json` `version`.
 
+## [0.3.0] - 2026-12-29
+
+Minor release adding Cloudflare `workerd` and Node `24`/`26` CI portability checks (`AAC-11`), Draft `2020-12` JSON Schemas (`AAC-12`), and the offline-tested registry freshness, doc URL, and OIDC discovery drift audit (`AAC-13`) (`#41`, `#42`, `#43`).
+
+### Added
+
+- **Cloudflare `workerd` and Node `24`/`26` portability CI (`AAC-11`, `#41`)**: Added pinned dev-only `workerd@1.20261227.1` (zero runtime `dependencies`), pure zero-`nodejs_compat` portability suite (`test/workerd.test.mjs`, `test/workerd.capnp`, `npm run test:workerd`), and Node `24` LTS + Node `26` jobs in `.github/workflows/ci.yml` (`ci` and `ci-node24`).
+- **Draft `2020-12` JSON Schemas (`AAC-12`, `#42`)**: Exported `./schema/ai-clients.schema.json` and `./schema/oauth-providers.schema.json` (`25` packed files, `8` exports), matching `validateRegistry()` and `validateOAuthProvidersRegistry()` rules including portable POSIX/Win32 `configPaths`, portal `configPaths: null`, featured metadata parity, and case-insensitive internationalized `httpsUrl` syntax, with offline parity tests in `registry/registry.test.mjs` and tarball checks in `tools/check-pack.mjs`.
+- **Registry freshness and OIDC discovery drift audit (`AAC-13`, `#43`)**: Added zero-dep, read-only `tools/check-freshness.mjs` (`npm run audit:freshness`) with manual redirect guards (`<= 5` hops, rejecting non-`https:`, embedded credentials, private/loopback/metadata/IPv6-mapped IPs, and PRC hosts before each hop), `HEAD` -> `GET` fallback on `403`/`404`/`405`/`501`, exact OIDC Discovery 1.0 `issuer` and endpoint matching, `oidcSkipped` reporting for issuer-less `oidc: true` providers, stale `checkedAt` (`> 90d`) checks, `mdCell()`-escaped Markdown summaries, offline `tools/check-freshness.test.mjs`, and manual/weekly `.github/workflows/freshness-audit.yml` (never runs on PRs or `npm test`).
+
 ## [0.2.0] - 2026-12-29
 
 Minor release shipping cross-platform OS config path resolution and symlink-safe detection (`AAC-9`), `transport: 'stdio'` config writes and `dryRun: true` previews (`AAC-10`), and the zero-dependency `ai-connectors-connect` CLI `bin` (`#38`, `#39`).
