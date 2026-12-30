@@ -11,6 +11,60 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const HEAD_FALLBACK_STATUSES = new Set([403, 405, 501]);
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+function isPrivateOrLoopbackIpv4(octets) {
+  const [a, b] = octets;
+  return (
+    a === 0
+    || a === 10
+    || a === 127
+    || (a === 100 && b >= 64 && b <= 127)
+    || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168)
+  );
+}
+
+function parseIpv4Octets(host) {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!match) return null;
+  const octets = match.slice(1).map((part) => Number(part));
+  return octets.every((n) => n >= 0 && n <= 255) ? octets : null;
+}
+
+function isPrivateOrLoopbackHost(rawHostname) {
+  const host = String(rawHostname || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (!host) return true;
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    return true;
+  }
+  const v4 = parseIpv4Octets(host);
+  if (v4) {
+    return isPrivateOrLoopbackIpv4(v4);
+  }
+  if (host.includes(':')) {
+    if (host === '::' || host === '::1' || /^0*(?::0*){0,7}:0*1?$/.test(host)) {
+      return true;
+    }
+    const firstHextet = Number.parseInt(host.split(':')[0] || '0', 16);
+    if ((firstHextet & 0xfe00) === 0xfc00 || (firstHextet & 0xffc0) === 0xfe80) {
+      return true;
+    }
+    const mappedDotted = /^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(host);
+    if (mappedDotted) {
+      const mappedV4 = parseIpv4Octets(mappedDotted[1]);
+      if (mappedV4 && isPrivateOrLoopbackIpv4(mappedV4)) return true;
+    }
+    const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host);
+    if (mappedHex) {
+      const hi = Number.parseInt(mappedHex[1], 16);
+      const lo = Number.parseInt(mappedHex[2], 16);
+      const mappedV4 = [(hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff];
+      if (isPrivateOrLoopbackIpv4(mappedV4)) return true;
+    }
+  }
+  return false;
+}
+
 function assertSafeTargetUrl(rawUrl) {
   let parsed;
   try {
@@ -23,6 +77,9 @@ function assertSafeTargetUrl(rawUrl) {
   }
   if (parsed.username || parsed.password) {
     throw new Error(`URL with embedded credentials blocked: ${parsed.origin}${parsed.pathname}`);
+  }
+  if (isPrivateOrLoopbackHost(parsed.hostname)) {
+    throw new Error(`Private or loopback host refused: ${parsed.hostname}`);
   }
   if (isBlockedPrcHost(parsed.hostname)) {
     throw new Error(`PRC-blocked host refused: ${parsed.hostname}`);
@@ -143,6 +200,7 @@ export async function checkOidcDiscovery(provider, opts = {}) {
     const doc = await res.json();
     const mismatches = [];
     const checks = [
+      ['issuer', provider.issuer],
       ['authorization_endpoint', provider.authorizeUrl],
       ['token_endpoint', provider.tokenUrl],
       ...(provider.jwksUrl ? [['jwks_uri', provider.jwksUrl]] : []),
@@ -265,6 +323,17 @@ export async function runFreshnessAudit({
   };
 }
 
+function mdCell(value, maxLen = 240) {
+  const flat = String(value ?? '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+  const capped = flat.length > maxLen ? `${flat.slice(0, maxLen - 3)}...` : flat;
+  return capped
+    .replaceAll('\\', '\\\\')
+    .replaceAll('|', '\\|')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('`', '\\`');
+}
+
 export function formatMarkdownSummary(report) {
   const lines = [
     '## Registry Freshness Audit',
@@ -281,7 +350,7 @@ export function formatMarkdownSummary(report) {
   if (docFailures.length > 0) {
     lines.push('### Doc URL Findings', '', '| Kind | ID | Status | URL | Issue |', '| --- | --- | --- | --- | --- |');
     for (const f of docFailures) {
-      lines.push(`| ${f.kind} | \`${f.id}\` | ${f.status ?? 'ERR'} | ${f.url} | ${f.error} |`);
+      lines.push(`| ${mdCell(f.kind)} | \`${mdCell(f.id)}\` | ${mdCell(f.status ?? 'ERR')} | ${mdCell(f.url)} | ${mdCell(f.error)} |`);
     }
     lines.push('');
   }
@@ -293,7 +362,7 @@ export function formatMarkdownSummary(report) {
       const detail = f.mismatches.length > 0
         ? f.mismatches.map((m) => `${m.field}: expected ${m.expected}, got ${m.actual}`).join('; ')
         : f.error;
-      lines.push(`| \`${f.id}\` | ${f.discoveryUrl} | ${detail} |`);
+      lines.push(`| \`${mdCell(f.id)}\` | ${mdCell(f.discoveryUrl)} | ${mdCell(detail)} |`);
     }
     lines.push('');
   }
@@ -302,7 +371,7 @@ export function formatMarkdownSummary(report) {
   if (staleFailures.length > 0) {
     lines.push('### Stale Dates', '', '| Kind | ID | `checkedAt` | Age (days) |', '| --- | --- | --- | --- |');
     for (const f of staleFailures) {
-      lines.push(`| ${f.kind} | \`${f.id}\` | \`${f.checkedAt}\` | ${f.ageDays ?? 'invalid'} |`);
+      lines.push(`| ${mdCell(f.kind)} | \`${mdCell(f.id)}\` | \`${mdCell(f.checkedAt)}\` | ${mdCell(f.ageDays ?? 'invalid')} |`);
     }
     lines.push('');
   }

@@ -85,6 +85,30 @@ test('safeFetchWithRedirectGuard follows safe HTTPS redirects and blocks HTTP, P
     }),
     /embedded credentials/,
   );
+
+  // Reject private, loopback, metadata, and IPv6-mapped private hosts before fetch.
+  for (const blockedUrl of [
+    'https://localhost/doc',
+    'https://127.0.0.1/doc',
+    'https://10.0.0.1/doc',
+    'https://172.16.5.4/doc',
+    'https://192.168.1.1/doc',
+    'https://169.254.169.254/latest/meta-data/',
+    'https://[::1]/doc',
+    'https://[::ffff:127.0.0.1]/doc',
+    'https://[fe80::1]/doc',
+    'https://[fc00::1]/doc',
+  ]) {
+    await assert.rejects(
+      () => safeFetchWithRedirectGuard(blockedUrl, {
+        fetchImpl: async () => {
+          throw new Error('must not be called');
+        },
+      }),
+      /Private or loopback host refused/,
+      `Expected private/loopback block for ${blockedUrl}`,
+    );
+  }
 });
 
 test('checkDocUrl handles 2xx, HEAD 405 fallback to GET, and 404/network errors', async () => {
@@ -140,6 +164,7 @@ test('checkOidcDiscovery detects endpoint matches and mismatches', async () => {
       assert.equal(url, 'https://idp.example.org/.well-known/openid-configuration');
       return makeResponse(200, {
         jsonBody: {
+          issuer: 'https://idp.example.org',
           authorization_endpoint: 'https://idp.example.org/oauth/authorize',
           token_endpoint: 'https://idp.example.org/oauth/token',
           jwks_uri: 'https://idp.example.org/jwks.json',
@@ -153,6 +178,7 @@ test('checkOidcDiscovery detects endpoint matches and mismatches', async () => {
   const drifted = await checkOidcDiscovery(provider, {
     fetchImpl: async () => makeResponse(200, {
       jsonBody: {
+        issuer: 'https://idp.example.org/',
         authorization_endpoint: 'https://idp.example.org/v2/authorize',
         token_endpoint: 'https://idp.example.org/oauth/token',
         jwks_uri: 'https://idp.example.org/jwks.json',
@@ -162,6 +188,19 @@ test('checkOidcDiscovery detects endpoint matches and mismatches', async () => {
   assert.equal(drifted.ok, false);
   assert.equal(drifted.mismatches.length, 1);
   assert.equal(drifted.mismatches[0].field, 'authorization_endpoint');
+
+  const badIssuer = await checkOidcDiscovery(provider, {
+    fetchImpl: async () => makeResponse(200, {
+      jsonBody: {
+        issuer: 'https://other-idp.example.org',
+        authorization_endpoint: 'https://idp.example.org/oauth/authorize',
+        token_endpoint: 'https://idp.example.org/oauth/token',
+        jwks_uri: 'https://idp.example.org/jwks.json',
+      },
+    }),
+  });
+  assert.equal(badIssuer.ok, false);
+  assert.equal(badIssuer.mismatches[0].field, 'issuer');
 });
 
 test('checkStaleDates and runFreshnessAudit summarize clean and drifted reports in Markdown', async () => {
@@ -196,6 +235,7 @@ test('checkStaleDates and runFreshnessAudit summarize clean and drifted reports 
       if (url.endsWith('/.well-known/openid-configuration')) {
         return makeResponse(200, {
           jsonBody: {
+            issuer: 'https://p1.example.org',
             authorization_endpoint: 'https://p1.example.org/auth',
             token_endpoint: 'https://p1.example.org/token-v2',
           },
@@ -218,4 +258,32 @@ test('checkStaleDates and runFreshnessAudit summarize clean and drifted reports 
   assert.match(md, /### OIDC Discovery Findings/);
   assert.match(md, /### Stale Dates/);
   assert.match(md, /token_endpoint/);
+
+  // Escape pipes, HTML brackets, backticks, newlines, and cap long untrusted cells.
+  const hostileMd = formatMarkdownSummary({
+    ok: false,
+    maxAgeDays: 90,
+    counts: { docsChecked: 1, docFailures: 1, oidcChecked: 1, oidcFailures: 1, datesChecked: 0, staleDates: 0, totalFindings: 2 },
+    docResults: [{
+      kind: 'client',
+      id: 'evil',
+      url: 'https://example.org/doc',
+      status: 500,
+      ok: false,
+      error: `line1\n| <script>alert(\`x\`)</script> ${'a'.repeat(300)}`,
+    }],
+    oidcResults: [{
+      id: 'evil-idp',
+      discoveryUrl: 'https://idp.example.org/.well-known/openid-configuration',
+      ok: false,
+      mismatches: [{ field: 'issuer', expected: 'https://idp.example.org', actual: 'x|<img src=x>`y`\nnext' }],
+      error: 'mismatch',
+    }],
+    staleResults: [],
+  });
+  assert.equal(hostileMd.includes('<script>'), false);
+  assert.equal(hostileMd.includes('<img'), false);
+  assert.ok(hostileMd.includes('&lt;script&gt;'));
+  assert.ok(hostileMd.includes('\\|'));
+  assert.ok(hostileMd.includes('...'));
 });
