@@ -22,6 +22,8 @@
     },
     "./registry/ai-clients.json": "./registry/ai-clients.json",
     "./registry/oauth-providers.json": "./registry/oauth-providers.json",
+    "./schema/ai-clients.schema.json": "./schema/ai-clients.schema.json",
+    "./schema/oauth-providers.schema.json": "./schema/oauth-providers.schema.json",
     "./connect": {
       "types": "./connect/index.d.ts",
       "default": "./connect/index.mjs"
@@ -38,6 +40,8 @@
     "registry/index.d.ts",
     "registry/ai-clients.json",
     "registry/oauth-providers.json",
+    "schema/ai-clients.schema.json",
+    "schema/oauth-providers.schema.json",
     "connect/index.mjs",
     "connect/index.d.ts",
     "connect/paths.mjs",

@@ -16,6 +16,8 @@ const EXPECTED_EXPORTS = [
   './registry',
   './registry/ai-clients.json',
   './registry/oauth-providers.json',
+  './schema/ai-clients.schema.json',
+  './schema/oauth-providers.schema.json',
   './connect',
   './pack',
 ];
@@ -109,6 +111,8 @@ import {
 import { getClient, getOAuthProvider, isBlockedPrcHost } from '@colorado-startups/ai-application-connectors/registry';
 import clientsJson from '@colorado-startups/ai-application-connectors/registry/ai-clients.json' with { type: 'json' };
 import oauthJson from '@colorado-startups/ai-application-connectors/registry/oauth-providers.json' with { type: 'json' };
+import clientsSchema from '@colorado-startups/ai-application-connectors/schema/ai-clients.schema.json' with { type: 'json' };
+import oauthSchema from '@colorado-startups/ai-application-connectors/schema/oauth-providers.schema.json' with { type: 'json' };
 import {
   detectInstalledClients,
   parseConnectCli,
@@ -138,6 +142,8 @@ assert.equal(isBlockedPrcHost('deepseek.com'), true);
 
 assert.equal(clientsJson.clients.length, 23);
 assert.equal(oauthJson.providers.length, 15);
+assert.equal(clientsSchema.$schema, 'https://json-schema.org/draft/2020-12/schema');
+assert.equal(oauthSchema.$schema, 'https://json-schema.org/draft/2020-12/schema');
 
 assert.equal(typeof writeClientConfig, 'function');
 assert.equal(typeof removeClientConfig, 'function');

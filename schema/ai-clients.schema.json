@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Colorado-Startups/ai-application-connectors/main/schema/ai-clients.schema.json",
+  "title": "AI Application Connectors Client Registry",
+  "description": "Draft 2020-12 schema for registry/ai-clients.json (non-PRC AI desktop and CLI MCP clients).",
+  "type": "object",
+  "required": ["schemaVersion", "checkedAt", "clients"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "checkedAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "featured": {
+      "type": "object",
+      "required": ["open", "closed"],
+      "additionalProperties": false,
+      "properties": {
+        "open": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/slug"
+          }
+        },
+        "closed": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/slug"
+          }
+        }
+      }
+    },
+    "clients": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/aiClient"
+      }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "httpsUrl": {
+      "type": "string",
+      "pattern": "^https://[^\\s\\u0000-\\u001f]+$"
+    },
+    "posixConfigPath": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "string",
+          "pattern": "^(?:(?:\\$(?:XDG_CONFIG_HOME|XDG_DATA_HOME)|~)/)?(?!\\.\\.?(/|$))[^\\\\/$%\\u0000-\\u001f]+(?:/(?!\\.\\.?(/|$))[^\\\\/$%\\u0000-\\u001f]+)*$"
+        }
+      ]
+    },
+    "win32ConfigPath": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "string",
+          "pattern": "^(?![A-Za-z]:)(?:(?:%(?:APPDATA|LOCALAPPDATA|USERPROFILE)%|~)\\\\)?(?!\\.\\.?(\\\\|$))[^\\\\/$%\\u0000-\\u001f]+(?:\\\\(?!\\.\\.?(\\\\|$))[^\\\\/$%\\u0000-\\u001f]+)*$"
+        }
+      ]
+    },
+    "configPaths": {
+      "type": "object",
+      "required": ["darwin", "linux", "win32"],
+      "additionalProperties": false,
+      "properties": {
+        "darwin": { "$ref": "#/$defs/posixConfigPath" },
+        "linux": { "$ref": "#/$defs/posixConfigPath" },
+        "win32": { "$ref": "#/$defs/win32ConfigPath" }
+      }
+    },
+    "aiClient": {
+      "type": "object",
+      "required": [
+        "id",
+        "aliases",
+        "name",
+        "configPath",
+        "configFormat",
+        "transports",
+        "storeSafe",
+        "authModes",
+        "recommendedOAuthProvider",
+        "fallbackOAuthProviders",
+        "defaultScopes",
+        "docUrl",
+        "checkedAt",
+        "remoteCliTemplate",
+        "stdioCliTemplate",
+        "deeplinkTemplate",
+        "remoteConfigKind",
+        "stepsTemplate"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "aliases": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/slug" }
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "configPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "configPaths": {
+          "anyOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/configPaths" }
+          ]
+        },
+        "configFormat": {
+          "type": "string",
+          "enum": ["json", "toml", "yaml", "portal"]
+        },
+        "transports": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["streamable-http", "stdio"]
+          }
+        },
+        "storeSafe": { "type": "boolean" },
+        "tier": {
+          "type": "string",
+          "enum": ["oss-team", "oss-local", "everyday", "ide"]
+        },
+        "oss": { "type": "boolean" },
+        "localOpenWeight": { "type": "boolean" },
+        "mcpApps": { "type": "boolean" },
+        "recommended": { "type": "boolean" },
+        "featuredGroup": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "string", "enum": ["open", "closed"] }
+          ]
+        },
+        "featuredRank": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "integer", "minimum": 1 }
+          ]
+        },
+        "licenseNote": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "string", "minLength": 1 }
+          ]
+        },
+        "authModes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["oauth21_dcr", "pairing_code"]
+          }
+        },
+        "recommendedOAuthProvider": {
+          "anyOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/slug" }
+          ]
+        },
+        "fallbackOAuthProviders": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/slug" }
+        },
+        "defaultScopes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "docUrl": { "$ref": "#/$defs/httpsUrl" },
+        "checkedAt": { "$ref": "#/$defs/date" },
+        "remoteCliTemplate": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "string", "minLength": 1 }
+          ]
+        },
+        "stdioCliTemplate": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "string", "minLength": 1 }
+          ]
+        },
+        "deeplinkTemplate": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^(?:goose|https)://\\S+$" }
+          ]
+        },
+        "remoteConfigKind": {
+          "type": "string",
+          "enum": [
+            "mcpServers",
+            "geminiHttpUrl",
+            "clineStreamableHttp",
+            "anythingllmMcp",
+            "openclawMcp",
+            "zedContextServers",
+            "opencodeMcp",
+            "gooseYaml",
+            "hermesYaml",
+            "tomlMcpServers",
+            "vibeTomlArray",
+            "vscodeServers",
+            "windsurfServerUrl"
+          ]
+        },
+        "stepsTemplate": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "configFormat": { "const": "portal" }
+            },
+            "required": ["configFormat"]
+          },
+          "then": {
+            "properties": {
+              "configPaths": { "type": "null" }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

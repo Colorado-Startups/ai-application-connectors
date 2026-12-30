@@ -525,3 +525,161 @@ test('exports are deeply frozen and load without globalThis.structuredClone', as
     }
   }
 });
+
+// Zero-dep Draft 2020-12 schema subset validator for offline parity checks (AAC-12).
+function resolveJsonPointer(root, ref) {
+  if (!ref.startsWith('#/')) {
+    throw new Error(`Unsupported $ref: ${ref}`);
+  }
+  return ref.slice(2).split('/').reduce((cur, part) => cur?.[part], root);
+}
+
+function validateAgainstSchema(value, schema, root = schema, path = '$') {
+  const errors = [];
+  if (schema.$ref) {
+    return validateAgainstSchema(value, resolveJsonPointer(root, schema.$ref), root, path);
+  }
+  if (schema.anyOf) {
+    if (!schema.anyOf.some((branch) => validateAgainstSchema(value, branch, root, path).length === 0)) {
+      errors.push(`${path}: value did not match anyOf branch`);
+    }
+  }
+  if (schema.allOf) {
+    for (const branch of schema.allOf) {
+      errors.push(...validateAgainstSchema(value, branch, root, path));
+    }
+  }
+  if (schema.if && validateAgainstSchema(value, schema.if, root, path).length === 0 && schema.then) {
+    errors.push(...validateAgainstSchema(value, schema.then, root, path));
+  }
+  if (schema.const !== undefined && !Object.is(value, schema.const)) {
+    errors.push(`${path}: expected const ${JSON.stringify(schema.const)}`);
+  }
+  if (schema.enum && !schema.enum.some((opt) => Object.is(value, opt))) {
+    errors.push(`${path}: value ${JSON.stringify(value)} not in enum`);
+  }
+  if (schema.type) {
+    const actualType = value === null
+      ? 'null'
+      : Array.isArray(value)
+        ? 'array'
+        : Number.isInteger(value)
+          ? 'integer'
+          : typeof value;
+    const typeOk = schema.type === actualType || (schema.type === 'number' && actualType === 'integer');
+    if (!typeOk) {
+      errors.push(`${path}: expected type ${schema.type}, got ${actualType}`);
+      return errors;
+    }
+  }
+  if (typeof value === 'string') {
+    if (schema.minLength !== undefined && value.length < schema.minLength) {
+      errors.push(`${path}: string shorter than ${schema.minLength}`);
+    }
+    if (schema.pattern && !new RegExp(schema.pattern).test(value)) {
+      errors.push(`${path}: string "${value}" failed pattern ${schema.pattern}`);
+    }
+  }
+  if (typeof value === 'number' && schema.minimum !== undefined && value < schema.minimum) {
+    errors.push(`${path}: number ${value} < minimum ${schema.minimum}`);
+  }
+  if (Array.isArray(value)) {
+    if (schema.minItems !== undefined && value.length < schema.minItems) {
+      errors.push(`${path}: array length ${value.length} < minItems ${schema.minItems}`);
+    }
+    if (schema.uniqueItems) {
+      const seen = new Set(value.map((item) => JSON.stringify(item)));
+      if (seen.size !== value.length) {
+        errors.push(`${path}: array items must be unique`);
+      }
+    }
+    if (schema.items) {
+      for (let i = 0; i < value.length; i += 1) {
+        errors.push(...validateAgainstSchema(value[i], schema.items, root, `${path}[${i}]`));
+      }
+    }
+  }
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    if (schema.required) {
+      for (const reqKey of schema.required) {
+        if (!Object.hasOwn(value, reqKey)) {
+          errors.push(`${path}: missing required key "${reqKey}"`);
+        }
+      }
+    }
+    const props = schema.properties || {};
+    for (const key of Object.keys(value)) {
+      if (Object.hasOwn(props, key)) {
+        errors.push(...validateAgainstSchema(value[key], props[key], root, `${path}.${key}`));
+      } else if (schema.additionalProperties === false) {
+        errors.push(`${path}: unexpected property "${key}"`);
+      }
+    }
+  }
+  return errors;
+}
+
+test('Draft 2020-12 JSON Schemas validate both live registries and reject invalid fixtures (AAC-12)', () => {
+  const aiClientsRaw = JSON.parse(readFileSync(new URL('./ai-clients.json', import.meta.url), 'utf8'));
+  const oauthRaw = JSON.parse(readFileSync(new URL('./oauth-providers.json', import.meta.url), 'utf8'));
+  const aiSchema = JSON.parse(readFileSync(new URL('../schema/ai-clients.schema.json', import.meta.url), 'utf8'));
+  const oauthSchema = JSON.parse(readFileSync(new URL('../schema/oauth-providers.schema.json', import.meta.url), 'utf8'));
+
+  assert.equal(aiSchema.$schema, 'https://json-schema.org/draft/2020-12/schema');
+  assert.equal(oauthSchema.$schema, 'https://json-schema.org/draft/2020-12/schema');
+
+  assert.deepEqual(validateAgainstSchema(aiClientsRaw, aiSchema), []);
+  assert.deepEqual(validateAgainstSchema(oauthRaw, oauthSchema), []);
+
+  // Enum parity with runtime constants.
+  const clientProps = aiSchema.$defs.aiClient.properties;
+  assert.deepEqual(clientProps.tier.enum, [...CLIENT_TIERS]);
+  assert.deepEqual(clientProps.authModes.items.enum, [...AI_CLIENT_AUTH_MODES]);
+  assert.deepEqual(Object.keys(aiSchema.$defs.configPaths.properties), [...CONFIG_PLATFORMS]);
+  assert.deepEqual(clientProps.featuredGroup.anyOf[1].enum, [...FEATURED_GROUPS]);
+  assert.deepEqual(oauthSchema.$defs.oauthProvider.properties.tier.enum, [...OAUTH_PROVIDER_TIERS]);
+  assert.equal(clientProps.remoteConfigKind.enum.length, 13);
+
+  // Negative fixtures for ai-clients.schema.json.
+  const badClientSlug = structuredClone(aiClientsRaw);
+  badClientSlug.clients[0].id = 'Bad Slug!';
+  assert.ok(validateAgainstSchema(badClientSlug, aiSchema).length > 0);
+
+  const badClientDate = structuredClone(aiClientsRaw);
+  badClientDate.checkedAt = '2026/12/29';
+  assert.ok(validateAgainstSchema(badClientDate, aiSchema).length > 0);
+
+  const badClientExtra = structuredClone(aiClientsRaw);
+  badClientExtra.clients[0].unexpectedKey = true;
+  assert.ok(validateAgainstSchema(badClientExtra, aiSchema).length > 0);
+
+  const badPortalWithPaths = structuredClone(aiClientsRaw);
+  const boodle = badPortalWithPaths.clients.find((c) => c.id === 'boodlebox');
+  boodle.configPaths = { darwin: '~/.boodle/config.json', linux: null, win32: null };
+  assert.ok(validateAgainstSchema(badPortalWithPaths, aiSchema).length > 0);
+
+  const badWin32Traversal = structuredClone(aiClientsRaw);
+  badWin32Traversal.clients[0].configPaths.win32 = '%APPDATA%\\..\\escape.json';
+  assert.ok(validateAgainstSchema(badWin32Traversal, aiSchema).length > 0);
+
+  const badWin32Drive = structuredClone(aiClientsRaw);
+  badWin32Drive.clients[0].configPaths.win32 = 'C:\\Users\\demo\\config.json';
+  assert.ok(validateAgainstSchema(badWin32Drive, aiSchema).length > 0);
+
+  const badPosixEscape = structuredClone(aiClientsRaw);
+  badPosixEscape.clients[0].configPaths.linux = '$HOME/config.json';
+  assert.ok(validateAgainstSchema(badPosixEscape, aiSchema).length > 0);
+
+  // Negative fixtures for oauth-providers.schema.json.
+  const badOAuthUrl = structuredClone(oauthRaw);
+  badOAuthUrl.providers[0].authorizeUrl = 'http://insecure.example.org/auth';
+  assert.ok(validateAgainstSchema(badOAuthUrl, oauthSchema).length > 0);
+
+  const badOAuthAuth = structuredClone(oauthRaw);
+  badOAuthAuth.providers[0].clientAuth = 'magic_auth';
+  assert.ok(validateAgainstSchema(badOAuthAuth, oauthSchema).length > 0);
+
+  const badOAuthExtra = structuredClone(oauthRaw);
+  badOAuthExtra.providers[0].clientSecret = 'must-not-exist';
+  assert.ok(validateAgainstSchema(badOAuthExtra, oauthSchema).length > 0);
+});
