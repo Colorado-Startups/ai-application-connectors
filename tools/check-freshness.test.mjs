@@ -163,7 +163,7 @@ test('checkOidcDiscovery detects endpoint matches and mismatches', async () => {
   const provider = {
     id: 'demo-idp',
     oidc: true,
-    issuer: 'https://idp.example.org/',
+    issuer: 'https://idp.example.org',
     authorizeUrl: 'https://idp.example.org/oauth/authorize',
     tokenUrl: 'https://idp.example.org/oauth/token',
     jwksUrl: 'https://idp.example.org/jwks.json',
@@ -188,7 +188,7 @@ test('checkOidcDiscovery detects endpoint matches and mismatches', async () => {
   const drifted = await checkOidcDiscovery(provider, {
     fetchImpl: async () => makeResponse(200, {
       jsonBody: {
-        issuer: 'https://idp.example.org/',
+        issuer: 'https://idp.example.org',
         authorization_endpoint: 'https://idp.example.org/v2/authorize',
         token_endpoint: 'https://idp.example.org/oauth/token',
         jwks_uri: 'https://idp.example.org/jwks.json',
@@ -198,6 +198,19 @@ test('checkOidcDiscovery detects endpoint matches and mismatches', async () => {
   assert.equal(drifted.ok, false);
   assert.equal(drifted.mismatches.length, 1);
   assert.equal(drifted.mismatches[0].field, 'authorization_endpoint');
+
+  const trailingSlashIssuer = await checkOidcDiscovery(provider, {
+    fetchImpl: async () => makeResponse(200, {
+      jsonBody: {
+        issuer: 'https://idp.example.org/',
+        authorization_endpoint: 'https://idp.example.org/oauth/authorize',
+        token_endpoint: 'https://idp.example.org/oauth/token',
+        jwks_uri: 'https://idp.example.org/jwks.json',
+      },
+    }),
+  });
+  assert.equal(trailingSlashIssuer.ok, false);
+  assert.equal(trailingSlashIssuer.mismatches[0].field, 'issuer');
 
   const badIssuer = await checkOidcDiscovery(provider, {
     fetchImpl: async () => makeResponse(200, {

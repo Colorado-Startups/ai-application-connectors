@@ -207,7 +207,12 @@ export async function checkOidcDiscovery(provider, opts = {}) {
     ];
     for (const [field, expected] of checks) {
       const actual = doc?.[field];
-      if (typeof actual !== 'string' || normalizeEndpointUrl(actual) !== normalizeEndpointUrl(expected)) {
+      const matches = typeof actual === 'string' && (
+        field === 'issuer'
+          ? actual === expected
+          : normalizeEndpointUrl(actual) === normalizeEndpointUrl(expected)
+      );
+      if (!matches) {
         mismatches.push({
           field,
           expected,
