@@ -8,6 +8,8 @@ import { getClient, renderClientRecipe } from '../registry/index.mjs';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const PACKAGE_RE = /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/;
+const VALID_TRANSPORTS = new Set(['streamable-http', 'stdio']);
 const DARWIN_SYSTEM_SYMLINKS = new Set(['/var', '/tmp', '/etc']);
 
 const JSON_KINDS = Object.freeze({
@@ -246,7 +248,67 @@ function parseJsonc(raw) {
   return JSON.parse(out);
 }
 
-function jsonEntryForKind(kind, url) {
+function hasControlOrLoneSurrogate(text) {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029) {
+      return true;
+    }
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (Number.isNaN(next) || next < 0xdc00 || next > 0xdfff) {
+        return true;
+      }
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function assertValidStdioInputs({ slug, name, stdioPackage }) {
+  if (!SLUG_RE.test(slug)) {
+    throw new TypeError(`Invalid slug: ${slug}`);
+  }
+  if (typeof name !== 'string') {
+    throw new TypeError('name must be a non-empty string');
+  }
+  const cleanName = name.trim();
+  if (!cleanName || hasControlOrLoneSurrogate(cleanName)) {
+    throw new TypeError('name must be a non-empty string without control characters or unpaired surrogates');
+  }
+  if (typeof stdioPackage !== 'string') {
+    throw new TypeError('stdioPackage must be a non-empty npm package name when transport is "stdio"');
+  }
+  const cleanPkg = stdioPackage.trim();
+  if (!cleanPkg || !PACKAGE_RE.test(cleanPkg) || cleanPkg.includes('..')) {
+    throw new TypeError(`Invalid stdioPackage: ${cleanPkg}`);
+  }
+  return { slug, name: cleanName, stdioPackage: cleanPkg };
+}
+
+function jsonEntryForKind(kind, payload) {
+  if (payload.transport === 'stdio') {
+    const pkg = payload.stdioPackage;
+    switch (kind) {
+      case 'mcpServers':
+      case 'geminiHttpUrl':
+      case 'clineStreamableHttp':
+      case 'anythingllmMcp':
+      case 'windsurfServerUrl':
+      case 'openclawMcp':
+      case 'zedContextServers':
+        return { command: 'npx', args: ['-y', pkg] };
+      case 'opencodeMcp':
+        return { type: 'local', command: ['npx', '-y', pkg], environment: {} };
+      case 'vscodeServers':
+        return { type: 'stdio', command: 'npx', args: ['-y', pkg] };
+      default:
+        throw new TypeError(`Unsupported JSON remoteConfigKind: ${kind}`);
+    }
+  }
+  const { url } = payload;
   switch (kind) {
     case 'mcpServers':
     case 'zedContextServers':
@@ -272,8 +334,14 @@ function jsonEntryForKind(kind, url) {
 
 function jsonDeepEqual(a, b) {
   if (Object.is(a, b)) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) || Array.isArray(b)) {
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') {
     return false;
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false;
+    }
+    return a.every((item, idx) => jsonDeepEqual(item, b[idx]));
   }
   const keysA = Object.keys(a);
   const keysB = Object.keys(b);
@@ -452,12 +520,12 @@ function upsertJsoncAtPath(existingRaw, pathSegments, slug, entry) {
   return insertIntoJsonObject(existingRaw, containerOpen, leafObj.closeBraceIdx, leafObj.props, `${entryIndent}${JSON.stringify(slug)}: ${formattedVal}`);
 }
 
-function upsertJsonConfig(existingRaw, kind, slug, url) {
+function upsertJsonConfig(existingRaw, kind, slug, payload) {
   const spec = JSON_KINDS[kind];
   if (!spec) {
     throw new TypeError(`Unsupported JSON remoteConfigKind: ${kind}`);
   }
-  const entry = jsonEntryForKind(kind, url);
+  const entry = jsonEntryForKind(kind, payload);
   if (existingRaw === null || !existingRaw.trim()) {
     return `${JSON.stringify({ [spec.path[0]]: buildNestedSectionObject(spec.path, slug, entry) }, null, 2)}\n`;
   }
@@ -864,7 +932,7 @@ function removeTomlSectionLines(lines, slug) {
   return { lines: out, removed, hasInlineMcpServers, inlineMcpServersHasSlug };
 }
 
-function upsertTomlConfig(existingRaw, slug, url) {
+function upsertTomlConfig(existingRaw, slug, payload) {
   const sectionName = `mcp_servers.${slug}`;
   const baseLines = existingRaw ? existingRaw.replaceAll('\r\n', '\n').split('\n') : [];
   const { lines: stripped, hasInlineMcpServers } = removeTomlSectionLines(baseLines, slug);
@@ -872,10 +940,16 @@ function upsertTomlConfig(existingRaw, slug, url) {
     throw new Error('Unsupported inline TOML value for mcp_servers');
   }
   const nonEmptyTail = stripped.length > 0 && stripped[stripped.length - 1] !== '';
-  const block = [
-    `[${sectionName}]`,
-    `url = "${escapeTomlString(url)}"`,
-  ];
+  const block = payload.transport === 'stdio'
+    ? [
+      `[${sectionName}]`,
+      'command = "npx"',
+      `args = ["-y", "${escapeTomlString(payload.stdioPackage)}"]`,
+    ]
+    : [
+      `[${sectionName}]`,
+      `url = "${escapeTomlString(payload.url)}"`,
+    ];
   const next = [...stripped];
   if (nonEmptyTail) next.push('');
   next.push(...block);
@@ -1124,7 +1198,7 @@ function removeVibeTomlArrayLines(lines, slug, { stripEmptyArray = false } = {})
   return { lines: out, removed, emptyArrayRemoved, hasUnsupportedInline, hasConflictingTable };
 }
 
-function upsertVibeTomlArrayConfig(existingRaw, slug, url) {
+function upsertVibeTomlArrayConfig(existingRaw, slug, payload) {
   const baseLines = existingRaw ? existingRaw.replaceAll('\r\n', '\n').split('\n') : [];
   const { lines: stripped, hasUnsupportedInline, hasConflictingTable } = removeVibeTomlArrayLines(
     baseLines,
@@ -1144,12 +1218,22 @@ function upsertVibeTomlArrayConfig(existingRaw, slug, url) {
   if (next.length > 0) {
     next.push('');
   }
-  next.push(
-    '[[mcp_servers]]',
-    `name = "${escapeTomlString(slug)}"`,
-    'transport = "streamable-http"',
-    `url = "${escapeTomlString(url)}"`,
-  );
+  if (payload.transport === 'stdio') {
+    next.push(
+      '[[mcp_servers]]',
+      `name = "${escapeTomlString(slug)}"`,
+      'transport = "stdio"',
+      'command = "npx"',
+      `args = ["-y", "${escapeTomlString(payload.stdioPackage)}"]`,
+    );
+  } else {
+    next.push(
+      '[[mcp_servers]]',
+      `name = "${escapeTomlString(slug)}"`,
+      'transport = "streamable-http"',
+      `url = "${escapeTomlString(payload.url)}"`,
+    );
+  }
   return `${next.join('\n')}\n`;
 }
 
@@ -1584,8 +1668,36 @@ function removeYamlSectionEntry(raw, slug, rootKey = 'extensions') {
   return { lines: out, removed };
 }
 
-function yamlEntryLinesForKind(kind, slug, name, url, childIndent = '  ') {
+function yamlEntryLinesForKind(kind, slug, name, payload, childIndent = '  ') {
   const fieldIndent = `${childIndent}  `;
+  const listIndent = `${fieldIndent}  `;
+  if (payload.transport === 'stdio') {
+    const escapedPkg = escapeTomlString(payload.stdioPackage);
+    if (kind === 'hermesYaml') {
+      return [
+        `${childIndent}# ai-application-connectors:begin ${slug}`,
+        `${childIndent}${slug}:`,
+        `${fieldIndent}command: npx`,
+        `${fieldIndent}args:`,
+        `${listIndent}- "-y"`,
+        `${listIndent}- "${escapedPkg}"`,
+        `${childIndent}# ai-application-connectors:end ${slug}`,
+      ];
+    }
+    return [
+      `${childIndent}# ai-application-connectors:begin ${slug}`,
+      `${childIndent}${slug}:`,
+      `${fieldIndent}name: "${escapeTomlString(name)}"`,
+      `${fieldIndent}type: stdio`,
+      `${fieldIndent}cmd: npx`,
+      `${fieldIndent}args:`,
+      `${listIndent}- "-y"`,
+      `${listIndent}- "${escapedPkg}"`,
+      `${fieldIndent}enabled: true`,
+      `${childIndent}# ai-application-connectors:end ${slug}`,
+    ];
+  }
+  const { url } = payload;
   if (kind === 'hermesYaml') {
     return [
       `${childIndent}# ai-application-connectors:begin ${slug}`,
@@ -1606,13 +1718,13 @@ function yamlEntryLinesForKind(kind, slug, name, url, childIndent = '  ') {
   ];
 }
 
-function upsertYamlConfig(existingRaw, kind, slug, name, url) {
+function upsertYamlConfig(existingRaw, kind, slug, name, payload) {
   if (!YAML_KINDS.has(kind)) {
     throw new TypeError(`Unsupported YAML remoteConfigKind: ${kind}`);
   }
   const rootKey = kind === 'hermesYaml' ? 'mcp_servers' : 'extensions';
   if (existingRaw === null || !existingRaw.trim()) {
-    return [`${rootKey}:`, ...yamlEntryLinesForKind(kind, slug, name, url, '  '), ''].join('\n');
+    return [`${rootKey}:`, ...yamlEntryLinesForKind(kind, slug, name, payload, '  '), ''].join('\n');
   }
   const { lines: cleanLines } = removeYamlSectionEntry(existingRaw, slug, rootKey);
   const { docEndIdx } = analyzeYamlDocumentBounds(cleanLines);
@@ -1638,13 +1750,13 @@ function upsertYamlConfig(existingRaw, kind, slug, name, url) {
       ) {
         insert.push('');
       }
-      insert.push(`${rootKey}:`, ...yamlEntryLinesForKind(kind, slug, name, url, '  '));
+      insert.push(`${rootKey}:`, ...yamlEntryLinesForKind(kind, slug, name, payload, '  '));
       out.splice(docEndIdx, 0, ...insert);
     } else {
       if (out.length > 0 && out[out.length - 1] !== '' && !endsWithKeepBlockScalar(out, 0, out.length)) {
         out.push('');
       }
-      out.push(`${rootKey}:`, ...yamlEntryLinesForKind(kind, slug, name, url, '  '));
+      out.push(`${rootKey}:`, ...yamlEntryLinesForKind(kind, slug, name, payload, '  '));
     }
     return formatYamlLines(out);
   }
@@ -1654,7 +1766,7 @@ function upsertYamlConfig(existingRaw, kind, slug, name, url) {
     throw new Error(`Unsupported inline YAML value for ${rootKey}: ${extHeader.valuePart}`);
   }
   const childIndent = detectYamlSectionChildIndent(cleanLines, extIdx);
-  const entryLines = yamlEntryLinesForKind(kind, slug, name, url, childIndent);
+  const entryLines = yamlEntryLinesForKind(kind, slug, name, payload, childIndent);
   const normalizedHeader = extHeader.commentPart ? `${rootKey}: ${extHeader.commentPart}` : `${rootKey}:`;
   const updatedLines = [...cleanLines];
   updatedLines[extIdx] = normalizedHeader;
@@ -1704,61 +1816,100 @@ export function writeClientConfig(opts) {
   if (!opts || typeof opts !== 'object' || Array.isArray(opts)) {
     throw new TypeError('writeClientConfig expects an options object');
   }
-  if (opts.stdioPackage !== undefined && opts.stdioPackage !== null && opts.stdioPackage !== '') {
-    throw new TypeError('writeClientConfig does not support stdioPackage; only remote Streamable HTTP configs can be written');
+  const transport = opts.transport === undefined ? 'streamable-http' : opts.transport;
+  if (!VALID_TRANSPORTS.has(transport)) {
+    throw new TypeError(`Unsupported transport: ${String(transport)}`);
+  }
+  if (opts.dryRun !== undefined && typeof opts.dryRun !== 'boolean') {
+    throw new TypeError('dryRun must be a boolean when provided');
+  }
+  const dryRun = opts.dryRun === true;
+  if (transport === 'streamable-http' && opts.stdioPackage !== undefined && opts.stdioPackage !== null && opts.stdioPackage !== '') {
+    throw new TypeError('writeClientConfig rejects stdioPackage when transport is "streamable-http"; pass transport: "stdio" to write a stdio config');
+  }
+  if (transport === 'stdio' && opts.mcpUrl !== undefined && opts.mcpUrl !== null && opts.mcpUrl !== '') {
+    throw new TypeError('writeClientConfig rejects mcpUrl when transport is "stdio"');
   }
   const resolvedPath = assertSafeFilePath(opts.filePath);
   const clientId = typeof opts.clientId === 'string' && opts.clientId.trim() ? opts.clientId.trim() : null;
   let format = opts.format;
   let remoteConfigKind = opts.remoteConfigKind;
   const safeSlug = String(opts.slug || '').trim().toLowerCase();
-  const safeName = String(opts.name || '').trim();
+  let safeName = String(opts.name || '').trim();
   const safeUrl = String(opts.mcpUrl || '').trim();
+  let safePkg = null;
 
   if (clientId) {
     const entry = getClient(clientId);
     if (!entry) {
       throw new TypeError(`Unknown AI client: ${clientId}`);
     }
-    const recipe = renderClientRecipe(entry.id, {
-      slug: safeSlug,
-      name: safeName,
-      mcpUrl: safeUrl,
-      stdioPackage: null,
-    });
-    if (recipe.configFormat === 'portal') {
+    if (entry.configFormat === 'portal') {
       throw new TypeError(`Client ${entry.id} uses portal UI and cannot be written as a local config file`);
+    }
+    if (!entry.transports.includes(transport)) {
+      throw new TypeError(`Client ${entry.id} does not support transport "${transport}"`);
     }
     if (opts.format && opts.format !== entry.configFormat) {
       throw new TypeError(`Format "${opts.format}" does not match client "${entry.id}" format "${entry.configFormat}"`);
+    }
+    if (transport === 'stdio') {
+      const validated = assertValidStdioInputs({
+        slug: safeSlug,
+        name: opts.name,
+        stdioPackage: opts.stdioPackage,
+      });
+      safeName = validated.name;
+      safePkg = validated.stdioPackage;
+    } else {
+      renderClientRecipe(entry.id, {
+        slug: safeSlug,
+        name: safeName,
+        mcpUrl: safeUrl,
+        stdioPackage: null,
+      });
     }
     format = entry.configFormat;
     remoteConfigKind = opts.remoteConfigKind || entry.remoteConfigKind;
   } else {
     remoteConfigKind = remoteConfigKind || (format === 'toml' ? 'tomlMcpServers' : format === 'yaml' ? 'gooseYaml' : 'mcpServers');
-    renderClientRecipe(
-      {
-        id: 'custom-connect',
-        aliases: [],
-        name: 'Custom Connect Client',
-        configPath: resolvedPath,
-        configFormat: format,
-        transports: ['streamable-http'],
-        storeSafe: true,
-        docUrl: 'https://modelcontextprotocol.io',
-        checkedAt: '2026-12-14',
-        remoteCliTemplate: null,
-        stdioCliTemplate: null,
-        deeplinkTemplate: null,
-        remoteConfigKind,
-        authModes: ['oauth21_dcr'],
-        recommendedOAuthProvider: null,
-        fallbackOAuthProviders: ['github'],
-        defaultScopes: ['mcp:read', 'mcp:tools'],
-        stepsTemplate: ['Connect'],
-      },
-      { slug: safeSlug, name: safeName, mcpUrl: safeUrl },
-    );
+    if (transport === 'stdio') {
+      if (format === 'portal') {
+        throw new TypeError('Cannot write portal-only configuration to local filesystem');
+      }
+      assertValidFormatAndKind(format, remoteConfigKind);
+      const validated = assertValidStdioInputs({
+        slug: safeSlug,
+        name: opts.name,
+        stdioPackage: opts.stdioPackage,
+      });
+      safeName = validated.name;
+      safePkg = validated.stdioPackage;
+    } else {
+      renderClientRecipe(
+        {
+          id: 'custom-connect',
+          aliases: [],
+          name: 'Custom Connect Client',
+          configPath: resolvedPath,
+          configFormat: format,
+          transports: ['streamable-http'],
+          storeSafe: true,
+          docUrl: 'https://modelcontextprotocol.io',
+          checkedAt: '2026-12-14',
+          remoteCliTemplate: null,
+          stdioCliTemplate: null,
+          deeplinkTemplate: null,
+          remoteConfigKind,
+          authModes: ['oauth21_dcr'],
+          recommendedOAuthProvider: null,
+          fallbackOAuthProviders: ['github'],
+          defaultScopes: ['mcp:read', 'mcp:tools'],
+          stepsTemplate: ['Connect'],
+        },
+        { slug: safeSlug, name: safeName, mcpUrl: safeUrl },
+      );
+    }
   }
 
   if (format === 'portal') {
@@ -1769,21 +1920,39 @@ export function writeClientConfig(opts) {
   }
   assertValidFormatAndKind(format, remoteConfigKind);
 
+  const payload = {
+    transport,
+    url: transport === 'streamable-http' ? safeUrl : null,
+    stdioPackage: transport === 'stdio' ? safePkg : null,
+  };
   const existingRaw = readExisting(resolvedPath);
   let nextContent;
   if (format === 'json') {
-    nextContent = upsertJsonConfig(existingRaw, remoteConfigKind, safeSlug, safeUrl);
+    nextContent = upsertJsonConfig(existingRaw, remoteConfigKind, safeSlug, payload);
   } else if (format === 'toml') {
     nextContent = remoteConfigKind === 'vibeTomlArray'
-      ? upsertVibeTomlArrayConfig(existingRaw, safeSlug, safeUrl)
-      : upsertTomlConfig(existingRaw, safeSlug, safeUrl);
+      ? upsertVibeTomlArrayConfig(existingRaw, safeSlug, payload)
+      : upsertTomlConfig(existingRaw, safeSlug, payload);
   } else if (format === 'yaml') {
-    nextContent = upsertYamlConfig(existingRaw, remoteConfigKind, safeSlug, safeName, safeUrl);
+    nextContent = upsertYamlConfig(existingRaw, remoteConfigKind, safeSlug, safeName, payload);
   } else {
     throw new TypeError(`Unsupported config format: ${format}`);
   }
 
   const changed = existingRaw !== nextContent;
+  if (dryRun) {
+    return {
+      changed,
+      filePath: resolvedPath,
+      backupPath: null,
+      format,
+      remoteConfigKind,
+      transport,
+      mode: 0o600,
+      preview: nextContent,
+    };
+  }
+
   let backupPath = null;
   if (changed) {
     if (opts.backup !== false) {
@@ -1800,6 +1969,7 @@ export function writeClientConfig(opts) {
     backupPath,
     format,
     remoteConfigKind,
+    transport,
     mode: 0o600,
   };
 }
@@ -1808,6 +1978,10 @@ export function removeClientConfig(opts) {
   if (!opts || typeof opts !== 'object' || Array.isArray(opts)) {
     throw new TypeError('removeClientConfig expects an options object');
   }
+  if (opts.dryRun !== undefined && typeof opts.dryRun !== 'boolean') {
+    throw new TypeError('dryRun must be a boolean when provided');
+  }
+  const dryRun = opts.dryRun === true;
   const resolvedPath = assertSafeFilePath(opts.filePath);
   const slug = String(opts.slug || '').trim().toLowerCase();
   if (!SLUG_RE.test(slug)) {
@@ -1836,7 +2010,12 @@ export function removeClientConfig(opts) {
 
   const existingRaw = readExisting(resolvedPath);
   if (existingRaw === null) {
-    return { changed: false, filePath: resolvedPath, backupPath: null };
+    return {
+      changed: false,
+      filePath: resolvedPath,
+      backupPath: null,
+      ...(dryRun ? { preview: null } : {}),
+    };
   }
 
   let res;
@@ -1850,6 +2029,15 @@ export function removeClientConfig(opts) {
     res = removeYamlConfig(existingRaw, remoteConfigKind, slug);
   } else {
     throw new TypeError(`Unsupported config format: ${format}`);
+  }
+
+  if (dryRun) {
+    return {
+      changed: res.changed,
+      filePath: resolvedPath,
+      backupPath: null,
+      preview: res.content,
+    };
   }
 
   let backupPath = null;

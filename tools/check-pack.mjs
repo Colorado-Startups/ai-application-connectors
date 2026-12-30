@@ -109,7 +109,14 @@ import {
 import { getClient, getOAuthProvider, isBlockedPrcHost } from '@colorado-startups/ai-application-connectors/registry';
 import clientsJson from '@colorado-startups/ai-application-connectors/registry/ai-clients.json' with { type: 'json' };
 import oauthJson from '@colorado-startups/ai-application-connectors/registry/oauth-providers.json' with { type: 'json' };
-import { detectInstalledClients, removeClientConfig, resolveClientConfigPath, writeClientConfig } from '@colorado-startups/ai-application-connectors/connect';
+import {
+  detectInstalledClients,
+  parseConnectCli,
+  removeClientConfig,
+  resolveClientConfigPath,
+  runConnectCli,
+  writeClientConfig,
+} from '@colorado-startups/ai-application-connectors/connect';
 import { buildDirectoryPackage, buildServerJson, buildZip, parsePackCli, runPackCli } from '@colorado-startups/ai-application-connectors/pack';
 
 assert.equal(AI_CLIENTS.length, 23);
@@ -141,6 +148,20 @@ assert.equal(
   '/Users/demo/Library/Application Support/Claude/claude_desktop_config.json',
 );
 assert.equal(resolveClientConfigPath('boodlebox', { platform: 'linux', homeDir: '/home/demo' }), null);
+assert.equal(typeof parseConnectCli, 'function');
+assert.equal(typeof runConnectCli, 'function');
+const dryStdio = writeClientConfig({
+  filePath: '/tmp/aac-pack-dry-run.json',
+  clientId: 'claude',
+  slug: 'smoke-app',
+  name: 'Smoke App',
+  transport: 'stdio',
+  stdioPackage: '@example/smoke-app',
+  dryRun: true,
+});
+assert.equal(dryStdio.transport, 'stdio');
+assert.equal(dryStdio.backupPath, null);
+assert.equal(JSON.parse(dryStdio.preview).mcpServers['smoke-app'].command, 'npx');
 
 assert.equal(typeof buildZip, 'function');
 assert.equal(typeof buildServerJson, 'function');
@@ -218,8 +239,64 @@ assert.equal(typeof runPackCli, 'function');
     assert.equal(missingFlagRun.status, 2);
     assert.match(missingFlagRun.stderr, /--config/);
 
+    const installedConnectCli = join(
+      consumerDir,
+      'node_modules',
+      ...pkg.name.split('/'),
+      'connect',
+      'cli.mjs',
+    );
+    const connectCliSource = readFileSync(installedConnectCli, 'utf8');
+    assert.ok(connectCliSource.startsWith('#!/usr/bin/env node\n'), 'Installed connect/cli.mjs missing shebang');
+
+    const connectBinPath = join(
+      consumerDir,
+      'node_modules',
+      '.bin',
+      process.platform === 'win32' ? 'ai-connectors-connect.cmd' : 'ai-connectors-connect',
+    );
+    assert.ok(existsSync(connectBinPath), `Missing installed bin: ${connectBinPath}`);
+
+    const connectEnv = {
+      PATH: process.env.PATH,
+      HOME: join(fixtureDir, 'home'),
+      USERPROFILE: join(fixtureDir, 'home'),
+      XDG_CONFIG_HOME: join(fixtureDir, 'xdg-config'),
+      XDG_DATA_HOME: join(fixtureDir, 'xdg-data'),
+    };
+    const listOut = JSON.parse(execFileSync(connectBinPath, ['list'], { cwd: fixtureDir, env: connectEnv, encoding: 'utf8' }));
+    assert.equal(listOut.count, 23);
+
+    const smokeTarget = join(fixtureDir, 'smoke-claude.json');
+    const dryOut = JSON.parse(execFileSync(
+      connectBinPath,
+      ['connect', '--client', 'claude', '--slug', 'smoke-app', '--name', 'Smoke App', '--stdio', '@example/smoke-app', '--file', smokeTarget, '--dry-run'],
+      { cwd: fixtureDir, env: connectEnv, encoding: 'utf8' },
+    ));
+    assert.equal(dryOut.changed, true);
+    assert.equal(existsSync(smokeTarget), false);
+
+    const connectOut = JSON.parse(execFileSync(
+      connectBinPath,
+      ['connect', '--client', 'claude', '--slug', 'smoke-app', '--name', 'Smoke App', '--stdio', '@example/smoke-app', '--file', smokeTarget],
+      { cwd: fixtureDir, env: connectEnv, encoding: 'utf8' },
+    ));
+    assert.equal(connectOut.changed, true);
+    assert.equal(existsSync(smokeTarget), true);
+
+    const disconnectOut = JSON.parse(execFileSync(
+      connectBinPath,
+      ['disconnect', '--client', 'claude', '--slug', 'smoke-app', '--file', smokeTarget],
+      { cwd: fixtureDir, env: connectEnv, encoding: 'utf8' },
+    ));
+    assert.equal(disconnectOut.changed, true);
+
+    const connectMissingRun = spawnSync(connectBinPath, [], { cwd: fixtureDir, env: connectEnv, encoding: 'utf8' });
+    assert.equal(connectMissingRun.status, 2);
+    assert.match(connectMissingRun.stderr, /Missing command/);
+
     process.stdout.write(
-      `check-pack: OK (${entry.filename}, ${actual.size} files, ${EXPECTED_EXPORTS.length} exports, bin ai-connectors-pack verified)\n`,
+      `check-pack: OK (${entry.filename}, ${actual.size} files, ${EXPECTED_EXPORTS.length} exports, bins ai-connectors-pack, ai-connectors-connect verified)\n`,
     );
   } finally {
     rmSync(tmpRoot, { recursive: true, force: true });

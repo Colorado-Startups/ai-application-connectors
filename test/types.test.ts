@@ -35,14 +35,21 @@ import {
 
 import {
   detectInstalledClients,
+  parseConnectCli,
   removeClientConfig,
   resolveClientConfigPath,
+  runConnectCli,
   writeClientConfig,
   type ClientDetectionReason,
+  type ConnectCliResult,
+  type ConnectTransport,
   type DetectInstalledClientsOptions,
   type DetectedClientEntry,
+  type ParsedConnectCli,
+  type RemoveClientConfigDryRunResult,
   type ResolveClientConfigPathOptions,
   type WritableConfigFormat,
+  type WriteClientConfigDryRunResult,
   type WriteClientConfigOptions,
 } from '@colorado-startups/ai-application-connectors/connect';
 
@@ -195,12 +202,69 @@ const invalidServerJsonOnlyConfig: DirectoryPackageConfig = {
 };
 void invalidServerJsonOnlyConfig;
 
+// @ts-expect-error stdioPackage cannot be combined with default streamable-http transport
 const invalidWriteOptions: WriteClientConfigOptions = {
   filePath: '/tmp/mcp.json',
   slug: 'demo',
   name: 'Demo',
   mcpUrl: 'https://demo.example.org/mcp',
-  // @ts-expect-error stdioPackage was removed from WriteClientConfigOptions until stdio writes are supported
   stdioPackage: '@example/demo',
 };
 void invalidWriteOptions;
+
+const validStdioOptions: WriteClientConfigOptions = {
+  filePath: '/tmp/mcp.json',
+  slug: 'demo',
+  name: 'Demo',
+  transport: 'stdio',
+  stdioPackage: '@example/demo',
+  dryRun: true,
+};
+void validStdioOptions;
+
+// @ts-expect-error transport: 'stdio' requires stdioPackage
+const missingStdioPkg: WriteClientConfigOptions = {
+  filePath: '/tmp/mcp.json',
+  slug: 'demo',
+  name: 'Demo',
+  transport: 'stdio',
+};
+void missingStdioPkg;
+
+// @ts-expect-error transport: 'stdio' rejects non-empty mcpUrl
+const stdioWithUrl: WriteClientConfigOptions = {
+  filePath: '/tmp/mcp.json',
+  slug: 'demo',
+  name: 'Demo',
+  transport: 'stdio',
+  stdioPackage: '@example/demo',
+  mcpUrl: 'https://demo.example.org/mcp',
+};
+void stdioWithUrl;
+
+const transportCheck: ConnectTransport = 'stdio';
+void transportCheck;
+
+const writeDryCheck: WriteClientConfigDryRunResult = writeClientConfig({
+  filePath: '/tmp/mcp.json',
+  slug: 'demo',
+  name: 'Demo',
+  transport: 'stdio',
+  stdioPackage: '@example/demo',
+  dryRun: true,
+});
+const previewTextCheck: string = writeDryCheck.preview;
+void previewTextCheck;
+
+const removeDryCheck: RemoveClientConfigDryRunResult = removeClientConfig({
+  filePath: '/tmp/mcp.json',
+  slug: 'demo',
+  dryRun: true,
+});
+const removePreviewCheck: string | null = removeDryCheck.preview;
+void removePreviewCheck;
+
+const parsedCliCheck: ParsedConnectCli = parseConnectCli(['list', '--installed']);
+const cliResultCheck: ConnectCliResult = runConnectCli(['list'], { platform: 'linux', homeDir: '/home/demo' });
+void parsedCliCheck;
+void cliResultCheck;

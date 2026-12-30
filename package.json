@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
+    "ai-connectors-connect": "connect/cli.mjs",
     "ai-connectors-pack": "pack/cli.mjs"
   },
   "publishConfig": {
@@ -41,6 +42,7 @@
     "connect/index.d.ts",
     "connect/paths.mjs",
     "connect/writer.mjs",
+    "connect/cli.mjs",
     "pack/index.mjs",
     "pack/index.d.ts",
     "pack/zip.mjs",
