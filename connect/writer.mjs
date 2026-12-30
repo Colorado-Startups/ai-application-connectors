@@ -14,6 +14,7 @@ const DARWIN_SYSTEM_SYMLINKS = new Set(['/var', '/tmp', '/etc']);
 
 const JSON_KINDS = Object.freeze({
   mcpServers: { path: ['mcpServers'], rootKey: 'mcpServers', mode: 'url' },
+  mcpServersHttp: { path: ['mcpServers'], rootKey: 'mcpServers', mode: 'http' },
   geminiHttpUrl: { path: ['mcpServers'], rootKey: 'mcpServers', mode: 'httpUrl' },
   clineStreamableHttp: { path: ['mcpServers'], rootKey: 'mcpServers', mode: 'clineStreamableHttp' },
   anythingllmMcp: { path: ['mcpServers'], rootKey: 'mcpServers', mode: 'anythingllm' },
@@ -22,6 +23,10 @@ const JSON_KINDS = Object.freeze({
   zedContextServers: { path: ['context_servers'], rootKey: 'context_servers', mode: 'url' },
   opencodeMcp: { path: ['mcp'], rootKey: 'mcp', mode: 'opencode' },
   vscodeServers: { path: ['servers'], rootKey: 'servers', mode: 'vscode' },
+});
+
+const ALIAS_REMOTE_CONFIG_KINDS = Object.freeze({
+  'claude-code': 'mcpServersHttp',
 });
 
 const TOML_KINDS = new Set(['tomlMcpServers', 'vibeTomlArray']);
@@ -293,6 +298,7 @@ function jsonEntryForKind(kind, payload) {
     const pkg = payload.stdioPackage;
     switch (kind) {
       case 'mcpServers':
+      case 'mcpServersHttp':
       case 'geminiHttpUrl':
       case 'clineStreamableHttp':
       case 'anythingllmMcp':
@@ -313,6 +319,8 @@ function jsonEntryForKind(kind, payload) {
     case 'mcpServers':
     case 'zedContextServers':
       return { url };
+    case 'mcpServersHttp':
+      return { type: 'http', url };
     case 'geminiHttpUrl':
       return { httpUrl: url };
     case 'clineStreamableHttp':
@@ -1869,8 +1877,12 @@ export function writeClientConfig(opts) {
         stdioPackage: null,
       });
     }
+    const normalizedClientToken = clientId.toLowerCase();
+    const defaultRemoteConfigKind = Object.hasOwn(ALIAS_REMOTE_CONFIG_KINDS, normalizedClientToken)
+      ? ALIAS_REMOTE_CONFIG_KINDS[normalizedClientToken]
+      : entry.remoteConfigKind;
     format = entry.configFormat;
-    remoteConfigKind = opts.remoteConfigKind || entry.remoteConfigKind;
+    remoteConfigKind = opts.remoteConfigKind || defaultRemoteConfigKind;
   } else {
     remoteConfigKind = remoteConfigKind || (format === 'toml' ? 'tomlMcpServers' : format === 'yaml' ? 'gooseYaml' : 'mcpServers');
     if (transport === 'stdio') {
@@ -1990,6 +2002,7 @@ export function removeClientConfig(opts) {
   let format = opts.format;
   let remoteConfigKind = opts.remoteConfigKind;
   if (typeof opts.clientId === 'string' && opts.clientId.trim()) {
+    const normalizedClientToken = opts.clientId.trim().toLowerCase();
     const entry = getClient(opts.clientId.trim());
     if (!entry) {
       throw new TypeError(`Unknown AI client: ${opts.clientId}`);
@@ -2000,8 +2013,11 @@ export function removeClientConfig(opts) {
     if (format && format !== entry.configFormat) {
       throw new TypeError(`Format "${format}" does not match client "${entry.id}" format "${entry.configFormat}"`);
     }
+    const defaultRemoteConfigKind = Object.hasOwn(ALIAS_REMOTE_CONFIG_KINDS, normalizedClientToken)
+      ? ALIAS_REMOTE_CONFIG_KINDS[normalizedClientToken]
+      : entry.remoteConfigKind;
     format = entry.configFormat;
-    remoteConfigKind = remoteConfigKind || entry.remoteConfigKind;
+    remoteConfigKind = remoteConfigKind || defaultRemoteConfigKind;
   }
   format = format || 'json';
   remoteConfigKind = remoteConfigKind

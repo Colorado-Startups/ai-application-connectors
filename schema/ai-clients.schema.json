@@ -229,6 +229,7 @@
           "type": "string",
           "enum": [
             "mcpServers",
+            "mcpServersHttp",
             "geminiHttpUrl",
             "clineStreamableHttp",
             "anythingllmMcp",
