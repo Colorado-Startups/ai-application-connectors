@@ -151,6 +151,7 @@ const VALID_OAUTH_CLIENT_AUTH = new Set([
 const VALID_RESPONSE_MODES = new Set(['form_post']);
 const VALID_REMOTE_KINDS = new Set([
   'mcpServers',
+  'mcpServersHttp',
   'geminiHttpUrl',
   'clineStreamableHttp',
   'anythingllmMcp',
@@ -732,6 +733,8 @@ function renderRemoteConfig(client, { slug, name, url }) {
   switch (client.remoteConfigKind) {
     case 'mcpServers':
       return JSON.stringify({ mcpServers: { [slug]: { url } } }, null, 2);
+    case 'mcpServersHttp':
+      return JSON.stringify({ mcpServers: { [slug]: { type: 'http', url } } }, null, 2);
     case 'geminiHttpUrl':
       return JSON.stringify({ mcpServers: { [slug]: { httpUrl: url } } }, null, 2);
     case 'clineStreamableHttp':
@@ -781,6 +784,7 @@ function renderStdioConfig(client, { slug, name, pkg }) {
   if (!pkg) return null;
   switch (client.remoteConfigKind) {
     case 'mcpServers':
+    case 'mcpServersHttp':
     case 'geminiHttpUrl':
     case 'clineStreamableHttp':
     case 'anythingllmMcp':
@@ -868,6 +872,11 @@ export function renderClientRecipe(clientOrId, appConfig) {
 
   const supportsStdio = client.transports.includes('stdio');
 
+  const rawAlias = typeof clientOrId === 'string' ? clientOrId.trim().toLowerCase() : '';
+  const remoteClient = rawAlias === 'claude-code'
+    ? { ...client, remoteConfigKind: 'mcpServersHttp' }
+    : client;
+
   return {
     id: client.id,
     name: client.name,
@@ -891,7 +900,7 @@ export function renderClientRecipe(clientOrId, appConfig) {
     deeplink: fillTemplate(client.deeplinkTemplate, vars),
     remoteCli: fillTemplate(client.remoteCliTemplate, vars),
     stdioCli: supportsStdio && pkg ? fillTemplate(client.stdioCliTemplate, vars) : null,
-    remoteConfig: renderRemoteConfig(client, { slug, name, url }),
+    remoteConfig: renderRemoteConfig(remoteClient, { slug, name, url }),
     stdioConfig: supportsStdio ? renderStdioConfig(client, { slug, name, pkg }) : null,
     steps: client.stepsTemplate.map((step) => fillTemplate(step, vars)),
   };

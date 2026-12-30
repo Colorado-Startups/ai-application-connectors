@@ -211,13 +211,15 @@ function resolveTargetFile(clientId, explicitFile, runtimeOpts, pathOpts) {
   if (client.configFormat === 'portal') {
     throw new TypeError(`Client ${client.id} uses portal UI and has no local config file`);
   }
+  const normalizedToken = clientId.trim().toLowerCase();
+  const explicitVariantWriterId = normalizedToken === 'claude-code' ? 'claude-code' : client.id;
   if (explicitFile !== null) {
     return {
       client,
       filePath: resolve(runtimeOpts.cwd ?? process.cwd(), explicitFile),
+      writerClientId: explicitVariantWriterId,
     };
   }
-  const normalizedToken = clientId.trim().toLowerCase();
   const targetPlatform = pathOpts.platform ?? process.platform;
   if (normalizedToken === client.id && (process.platform === 'win32') === (targetPlatform === 'win32')) {
     const [detected] = detectInstalledClients({
@@ -226,14 +228,18 @@ function resolveTargetFile(clientId, explicitFile, runtimeOpts, pathOpts) {
       includeMissing: true,
     });
     if (detected?.configPath && (detected.installed || detected.symlinkRefused)) {
-      return { client, filePath: detected.configPath };
+      let writerClientId = client.id;
+      if (client.id === 'claude' && detected.configPath === resolveClientConfigPath('claude-code', pathOpts)) {
+        writerClientId = 'claude-code';
+      }
+      return { client, filePath: detected.configPath, writerClientId };
     }
   }
   const resolved = resolveClientConfigPath(clientId, pathOpts);
   if (!resolved) {
     throw new TypeError(`Client ${client.id} has no local config file path on this platform`);
   }
-  return { client, filePath: resolved };
+  return { client, filePath: resolved, writerClientId: explicitVariantWriterId };
 }
 
 export function runConnectCli(argv, runtimeOpts = {}) {
@@ -267,13 +273,13 @@ export function runConnectCli(argv, runtimeOpts = {}) {
     };
   }
 
-  const { client, filePath } = resolveTargetFile(opts.clientId, opts.filePath, runtimeOpts, pathOpts);
+  const { client, filePath, writerClientId } = resolveTargetFile(opts.clientId, opts.filePath, runtimeOpts, pathOpts);
 
   if (opts.command === 'connect') {
     const writeOpts = opts.transport === 'stdio'
       ? {
         filePath,
-        clientId: client.id,
+        clientId: writerClientId,
         slug: opts.slug,
         name: opts.name,
         transport: 'stdio',
@@ -283,7 +289,7 @@ export function runConnectCli(argv, runtimeOpts = {}) {
       }
       : {
         filePath,
-        clientId: client.id,
+        clientId: writerClientId,
         slug: opts.slug,
         name: opts.name,
         transport: 'streamable-http',
@@ -301,7 +307,7 @@ export function runConnectCli(argv, runtimeOpts = {}) {
 
   const result = removeClientConfig({
     filePath,
-    clientId: client.id,
+    clientId: writerClientId,
     slug: opts.slug,
     dryRun: opts.dryRun,
     backup: opts.backup,

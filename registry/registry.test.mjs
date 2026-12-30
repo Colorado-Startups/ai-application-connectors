@@ -59,9 +59,9 @@ test('registry/ai-clients.json validates with 23 unique non-PRC open-weight-firs
   assert.equal(summary.oauthProviderCount, 15);
   assert.equal(summary.featuredOpenCount, 7);
   assert.equal(summary.featuredClosedCount, 7);
-  assert.equal(summary.checkedAt, '2026-12-29');
+  assert.equal(summary.checkedAt, '2026-12-30');
   assert.equal(REGISTRY_VERSION, '1.2.0');
-  assert.equal(CHECKED_AT, '2026-12-29');
+  assert.equal(CHECKED_AT, '2026-12-30');
   assert.equal(AI_CLIENTS.length, 23);
   assert.equal(new Set(AI_CLIENT_IDS).size, 23);
   assert.deepEqual(AI_CLIENT_IDS, [
@@ -144,6 +144,13 @@ test('registry/ai-clients.json validates with 23 unique non-PRC open-weight-firs
 
   const kilo = getClient('kilo');
   assert.equal(kilo?.docUrl, 'https://kilo.ai/docs/automate/mcp/using-in-kilo-code');
+  assert.equal(kilo?.configPath, '~/.config/kilo/kilo.jsonc');
+  assert.deepEqual(kilo?.configPaths, {
+    darwin: '~/.config/kilo/kilo.jsonc',
+    linux: '$XDG_CONFIG_HOME/kilo/kilo.jsonc',
+    win32: '%USERPROFILE%\\.config\\kilo\\kilo.jsonc',
+  });
+  assert.equal(getClient('jan')?.remoteConfigKind, 'mcpServersHttp');
 
   const openhands = getClient('openhands');
   assert.equal(openhands?.configPath, '~/.openhands/mcp.json');
@@ -434,6 +441,17 @@ test('renderClientRecipe renders JSON, TOML, YAML, deeplinks, and auth metadata 
   assert.equal(kilo.remoteCli, 'kilo mcp add demo --url https://demo.example.org/mcp');
   assert.deepEqual(JSON.parse(kilo.remoteConfig), { mcp: { demo: { type: 'remote', url: cfg.mcpUrl } } });
 
+  const jan = renderClientRecipe('jan', cfg);
+  assert.deepEqual(JSON.parse(jan.remoteConfig), { mcpServers: { demo: { type: 'http', url: cfg.mcpUrl } } });
+  assert.deepEqual(JSON.parse(jan.stdioConfig), { mcpServers: { demo: { command: 'npx', args: ['-y', cfg.stdioPackage] } } });
+
+  const claudeCode = renderClientRecipe('claude-code', cfg);
+  assert.deepEqual(JSON.parse(claudeCode.remoteConfig), { mcpServers: { demo: { type: 'http', url: cfg.mcpUrl } } });
+  const claudeDefault = renderClientRecipe('claude', cfg);
+  assert.deepEqual(JSON.parse(claudeDefault.remoteConfig), { mcpServers: { demo: { url: cfg.mcpUrl } } });
+  const claudeDesktop = renderClientRecipe('claude-desktop', cfg);
+  assert.deepEqual(JSON.parse(claudeDesktop.remoteConfig), { mcpServers: { demo: { url: cfg.mcpUrl } } });
+
   const cline = renderClientRecipe('cline', cfg);
   assert.equal(getClient('cline')?.remoteConfigKind, 'clineStreamableHttp');
   assert.equal(cline.remoteCli, 'cline mcp add --transport http demo https://demo.example.org/mcp');
@@ -660,7 +678,7 @@ test('Draft 2020-12 JSON Schemas validate both live registries and reject invali
   assert.deepEqual(Object.keys(aiSchema.$defs.configPaths.properties), [...CONFIG_PLATFORMS]);
   assert.deepEqual(clientProps.featuredGroup.anyOf[1].enum, [...FEATURED_GROUPS]);
   assert.deepEqual(oauthSchema.$defs.oauthProvider.properties.tier.enum, [...OAUTH_PROVIDER_TIERS]);
-  assert.equal(clientProps.remoteConfigKind.enum.length, 13);
+  assert.equal(clientProps.remoteConfigKind.enum.length, 14);
 
   // Negative fixtures for ai-clients.schema.json.
   const badClientSlug = structuredClone(aiClientsRaw);

@@ -31,6 +31,15 @@ const ALIAS_CONFIG_PATHS = Object.freeze({
 const CANONICAL_FALLBACK_ALIASES = Object.freeze({
   claude: Object.freeze(['claude-code']),
 });
+const CLIENT_FALLBACK_CONFIG_PATHS = Object.freeze({
+  kilo: Object.freeze([
+    Object.freeze({
+      darwin: '~/.config/kilo/kilo.json',
+      linux: '$XDG_CONFIG_HOME/kilo/kilo.json',
+      win32: '%USERPROFILE%\\.config\\kilo\\kilo.json',
+    }),
+  ]),
+});
 const WIN32_ABS_RE = /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/;
 const POSIX_VAR_PREFIX_RE = /^\$([A-Z0-9_]+)\//;
 const WIN32_VAR_PREFIX_RE = /^%([A-Z0-9_]+)%\\/;
@@ -189,6 +198,12 @@ function expandWin32Template(template, opts, effectiveEnv) {
   return path.win32.resolve(resolveCwd('win32', opts), template);
 }
 
+function expandTemplateForPlatform(template, platform, opts, effectiveEnv) {
+  return platform === 'win32'
+    ? expandWin32Template(template, opts, effectiveEnv)
+    : expandPosixTemplate(template, platform, opts, effectiveEnv);
+}
+
 export function resolveClientConfigPath(clientId, opts = {}) {
   if (opts !== undefined && !isPlainObject(opts)) {
     throw new TypeError('opts must be an object when provided');
@@ -222,9 +237,26 @@ export function resolveClientConfigPath(clientId, opts = {}) {
     return null;
   }
   const effectiveEnv = resolveEnvObject(safeOpts, platform);
-  return platform === 'win32'
-    ? expandWin32Template(template, safeOpts, effectiveEnv)
-    : expandPosixTemplate(template, platform, safeOpts, effectiveEnv);
+  const primaryPath = expandTemplateForPlatform(template, platform, safeOpts, effectiveEnv);
+  if (
+    !Object.hasOwn(ALIAS_CONFIG_PATHS, rawKey)
+    && Object.hasOwn(CLIENT_FALLBACK_CONFIG_PATHS, client.id)
+    && (process.platform === 'win32') === (platform === 'win32')
+  ) {
+    const primaryInspection = inspectConfigPathSymlinkSafe(primaryPath, platform, false);
+    if (primaryInspection.reason === 'missing') {
+      for (const fallbackTemplates of CLIENT_FALLBACK_CONFIG_PATHS[client.id]) {
+        const fallbackTemplate = fallbackTemplates[platform];
+        if (!fallbackTemplate) continue;
+        const fallbackPath = expandTemplateForPlatform(fallbackTemplate, platform, safeOpts, effectiveEnv);
+        const fallbackInspection = inspectConfigPathSymlinkSafe(fallbackPath, platform, false);
+        if (fallbackInspection.reason === 'config_file' || fallbackInspection.reason === 'symlink_refused') {
+          return fallbackPath;
+        }
+      }
+    }
+  }
+  return primaryPath;
 }
 
 function inspectConfigPathSymlinkSafe(resolvedPath, platform, allowDirOnly = true) {

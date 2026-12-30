@@ -1203,6 +1203,7 @@ test('writeClientConfig and removeClientConfig reject mismatched format and remo
       ['toml', 'vibeTomlArray'],
       ['yaml', 'gooseYaml'],
       ['yaml', 'hermesYaml'],
+      ['json', 'mcpServersHttp'],
       ['json', 'geminiHttpUrl'],
       ['json', 'clineStreamableHttp'],
     ];
@@ -1601,9 +1602,9 @@ test('resolveClientConfigPath resolves all 23 clients across darwin, linux, and 
       win32: 'C:\\Users\\alice\\.vibe\\config.toml',
     },
     kilo: {
-      darwin: '/Users/alice/.config/kilo/kilo.json',
-      linux: '/home/alice/.config/kilo/kilo.json',
-      win32: 'C:\\Users\\alice\\.config\\kilo\\kilo.json',
+      darwin: '/Users/alice/.config/kilo/kilo.jsonc',
+      linux: '/home/alice/.config/kilo/kilo.jsonc',
+      win32: 'C:\\Users\\alice\\.config\\kilo\\kilo.jsonc',
     },
     cline: {
       darwin: '/Users/alice/.cline/data/settings/cline_mcp_settings.json',
@@ -2640,5 +2641,255 @@ test('connect/cli.mjs executes directly through a symlink like npm .bin', () => 
     assert.match(portalRun.stderr, /portal/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('claude-code and jan emit type: http for remote Streamable HTTP while claude-desktop keeps url-only (#49)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-http-type-'));
+  const homeDir = path.join(dir, 'home');
+  const xdgConfig = path.join(dir, 'xdg-config');
+  const xdgData = path.join(dir, 'xdg-data');
+  const cwd = path.join(dir, 'cwd');
+  for (const d of [homeDir, xdgConfig, xdgData, cwd]) {
+    fs.mkdirSync(d, { recursive: true });
+  }
+  const runtimeOpts = {
+    platform: process.platform === 'win32' ? 'win32' : (process.platform === 'darwin' ? 'darwin' : 'linux'),
+    homeDir,
+    cwd,
+    env: { XDG_CONFIG_HOME: xdgConfig, XDG_DATA_HOME: xdgData },
+  };
+  const mcpUrl = 'https://remote.example.org/mcp';
+
+  try {
+    // Direct writer calls preserve claude-code variant vs claude/claude-desktop.
+    const claudeCodeFile = path.join(dir, 'claude-code.json');
+    const claudeCodeWrite = writeClientConfig({
+      filePath: claudeCodeFile,
+      clientId: 'CLAUDE-CODE',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      mcpUrl,
+    });
+    assert.equal(claudeCodeWrite.remoteConfigKind, 'mcpServersHttp');
+    assert.deepEqual(JSON.parse(fs.readFileSync(claudeCodeFile, 'utf8')), {
+      mcpServers: { 'demo-srv': { type: 'http', url: mcpUrl } },
+    });
+
+    const claudeFile = path.join(dir, 'claude.json');
+    const claudeWrite = writeClientConfig({
+      filePath: claudeFile,
+      clientId: 'claude',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      mcpUrl,
+    });
+    assert.equal(claudeWrite.remoteConfigKind, 'mcpServers');
+    assert.deepEqual(JSON.parse(fs.readFileSync(claudeFile, 'utf8')), {
+      mcpServers: { 'demo-srv': { url: mcpUrl } },
+    });
+
+    const desktopFile = path.join(dir, 'claude-desktop.json');
+    const desktopWrite = writeClientConfig({
+      filePath: desktopFile,
+      clientId: 'claude-desktop',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      mcpUrl,
+    });
+    assert.equal(desktopWrite.remoteConfigKind, 'mcpServers');
+    assert.deepEqual(JSON.parse(fs.readFileSync(desktopFile, 'utf8')), {
+      mcpServers: { 'demo-srv': { url: mcpUrl } },
+    });
+
+    const janFile = path.join(dir, 'jan.json');
+    const janWrite = writeClientConfig({
+      filePath: janFile,
+      clientId: 'jan',
+      slug: 'demo-srv',
+      name: 'Demo Server',
+      mcpUrl,
+    });
+    assert.equal(janWrite.remoteConfigKind, 'mcpServersHttp');
+    assert.deepEqual(JSON.parse(fs.readFileSync(janFile, 'utf8')), {
+      mcpServers: { 'demo-srv': { type: 'http', url: mcpUrl } },
+    });
+
+    // CLI dry-run assertions for claude-code, jan, and claude-desktop.
+    const cliClaudeCodeDry = runConnectCli([
+      'connect', '--client', 'claude-code', '--slug', 'demo-srv', '--name', 'Demo Server',
+      '--url', mcpUrl, '--dry-run',
+    ], runtimeOpts);
+    assert.equal(cliClaudeCodeDry.clientId, 'claude');
+    assert.equal(cliClaudeCodeDry.remoteConfigKind, 'mcpServersHttp');
+    assert.equal(cliClaudeCodeDry.filePath, resolveClientConfigPath('claude-code', runtimeOpts));
+    assert.deepEqual(JSON.parse(cliClaudeCodeDry.preview), {
+      mcpServers: { 'demo-srv': { type: 'http', url: mcpUrl } },
+    });
+
+    const explicitFile = path.join(dir, 'explicit-claude-code.json');
+    const cliClaudeCodeExplicit = runConnectCli([
+      'connect', '--client', 'claude-code', '--slug', 'demo-srv', '--name', 'Demo Server',
+      '--url', mcpUrl, '--file', explicitFile, '--dry-run',
+    ], runtimeOpts);
+    assert.equal(cliClaudeCodeExplicit.remoteConfigKind, 'mcpServersHttp');
+    assert.deepEqual(JSON.parse(cliClaudeCodeExplicit.preview), {
+      mcpServers: { 'demo-srv': { type: 'http', url: mcpUrl } },
+    });
+
+    const cliJanDry = runConnectCli([
+      'connect', '--client', 'jan', '--slug', 'demo-srv', '--name', 'Demo Server',
+      '--url', mcpUrl, '--dry-run',
+    ], runtimeOpts);
+    assert.equal(cliJanDry.clientId, 'jan');
+    assert.equal(cliJanDry.remoteConfigKind, 'mcpServersHttp');
+    assert.deepEqual(JSON.parse(cliJanDry.preview), {
+      mcpServers: { 'demo-srv': { type: 'http', url: mcpUrl } },
+    });
+
+    const cliDesktopDry = runConnectCli([
+      'connect', '--client', 'claude-desktop', '--slug', 'demo-srv', '--name', 'Demo Server',
+      '--url', mcpUrl, '--dry-run',
+    ], runtimeOpts);
+    assert.equal(cliDesktopDry.remoteConfigKind, 'mcpServers');
+    assert.deepEqual(JSON.parse(cliDesktopDry.preview), {
+      mcpServers: { 'demo-srv': { url: mcpUrl } },
+    });
+
+    // Canonical --client claude on a Claude-Code-only machine emits type: http.
+    const claudeCodeDefaultPath = resolveClientConfigPath('claude-code', runtimeOpts);
+    assert.ok(claudeCodeDefaultPath);
+    fs.writeFileSync(claudeCodeDefaultPath, '{}');
+    const cliCanonicalOnCodeOnly = runConnectCli([
+      'connect', '--client', 'claude', '--slug', 'demo-srv', '--name', 'Demo Server',
+      '--url', mcpUrl, '--dry-run',
+    ], runtimeOpts);
+    assert.equal(cliCanonicalOnCodeOnly.filePath, claudeCodeDefaultPath);
+    assert.equal(cliCanonicalOnCodeOnly.remoteConfigKind, 'mcpServersHttp');
+    assert.deepEqual(JSON.parse(cliCanonicalOnCodeOnly.preview), {
+      mcpServers: { 'demo-srv': { type: 'http', url: mcpUrl } },
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('kilo resolves default kilo.jsonc with kilo.json fallback and symlink safety (#50)', () => {
+  if (process.platform === 'win32') return;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-kilo-fallback-'));
+  const platform = process.platform === 'darwin' ? 'darwin' : 'linux';
+  const mcpUrl = 'https://kilo.example.org/mcp';
+
+  const makeCase = (name) => {
+    const homeDir = path.join(root, name, 'home');
+    const xdgConfig = path.join(root, name, 'xdg-config');
+    const cwd = path.join(root, name, 'cwd');
+    const kiloDir = platform === 'darwin'
+      ? path.join(homeDir, '.config', 'kilo')
+      : path.join(xdgConfig, 'kilo');
+    for (const d of [homeDir, xdgConfig, cwd, kiloDir]) {
+      fs.mkdirSync(d, { recursive: true });
+    }
+    return {
+      kiloDir,
+      jsoncPath: path.join(kiloDir, 'kilo.jsonc'),
+      jsonPath: path.join(kiloDir, 'kilo.json'),
+      opts: { platform, homeDir, cwd, env: { XDG_CONFIG_HOME: xdgConfig } },
+    };
+  };
+
+  try {
+    // 1. Neither file present -> defaults to kilo.jsonc.
+    const neither = makeCase('neither');
+    assert.equal(resolveClientConfigPath('kilo', neither.opts), neither.jsoncPath);
+    const neitherDry = runConnectCli([
+      'connect', '--client', 'kilo', '--slug', 'demo-srv', '--name', 'Demo',
+      '--url', mcpUrl, '--dry-run',
+    ], neither.opts);
+    assert.equal(neitherDry.filePath, neither.jsoncPath);
+
+    // 2. kilo.jsonc alone (with JSONC comment) -> targets kilo.jsonc and preserves comment.
+    const jsoncOnly = makeCase('jsonc-only');
+    fs.writeFileSync(jsoncOnly.jsoncPath, '// Kilo default comment\n{\n  "mcp": {}\n}\n');
+    assert.equal(resolveClientConfigPath('kilo', jsoncOnly.opts), jsoncOnly.jsoncPath);
+    const [jsoncDetected] = detectInstalledClients({ ...jsoncOnly.opts, clientIds: ['kilo'], includeMissing: true });
+    assert.equal(jsoncDetected?.installed, true);
+    assert.equal(jsoncDetected?.configPath, jsoncOnly.jsoncPath);
+    assert.equal(jsoncDetected?.reason, 'config_file');
+    const jsoncConnect = runConnectCli([
+      'connect', '--client', 'kilo', '--slug', 'demo-srv', '--name', 'Demo',
+      '--url', mcpUrl, '--no-backup',
+    ], jsoncOnly.opts);
+    assert.equal(jsoncConnect.filePath, jsoncOnly.jsoncPath);
+    const jsoncAfter = fs.readFileSync(jsoncOnly.jsoncPath, 'utf8');
+    assert.ok(jsoncAfter.includes('// Kilo default comment'));
+    assert.ok(jsoncAfter.includes(mcpUrl));
+    const jsoncRm = runConnectCli(['disconnect', '--client', 'kilo', '--slug', 'demo-srv', '--no-backup'], jsoncOnly.opts);
+    assert.equal(jsoncRm.filePath, jsoncOnly.jsoncPath);
+    assert.equal(fs.readFileSync(jsoncOnly.jsoncPath, 'utf8').includes(mcpUrl), false);
+
+    // 3. kilo.json alone -> falls back to kilo.json for kilo and aliases.
+    const jsonOnly = makeCase('json-only');
+    fs.writeFileSync(jsonOnly.jsonPath, JSON.stringify({ mcp: { existing: { type: 'remote', url: 'https://keep.example.org/mcp' } } }, null, 2));
+    assert.equal(resolveClientConfigPath('kilo', jsonOnly.opts), jsonOnly.jsonPath);
+    assert.equal(resolveClientConfigPath('kilo-code', jsonOnly.opts), jsonOnly.jsonPath);
+    const [jsonDetected] = detectInstalledClients({ ...jsonOnly.opts, clientIds: ['kilo'], includeMissing: true });
+    assert.equal(jsonDetected?.installed, true);
+    assert.equal(jsonDetected?.configPath, jsonOnly.jsonPath);
+    assert.equal(jsonDetected?.reason, 'config_file');
+    const jsonConnect = runConnectCli([
+      'connect', '--client', 'kilo', '--slug', 'demo-srv', '--name', 'Demo',
+      '--url', mcpUrl, '--no-backup',
+    ], jsonOnly.opts);
+    assert.equal(jsonConnect.filePath, jsonOnly.jsonPath);
+    assert.equal(JSON.parse(fs.readFileSync(jsonOnly.jsonPath, 'utf8')).mcp['demo-srv'].url, mcpUrl);
+    const jsonRm = runConnectCli(['disconnect', '--client', 'kilo', '--slug', 'demo-srv', '--no-backup'], jsonOnly.opts);
+    assert.equal(jsonRm.filePath, jsonOnly.jsonPath);
+    assert.equal(Object.hasOwn(JSON.parse(fs.readFileSync(jsonOnly.jsonPath, 'utf8')).mcp, 'demo-srv'), false);
+
+    // 4. Both present -> prefers kilo.jsonc and leaves kilo.json untouched.
+    const both = makeCase('both');
+    const jsonInitial = JSON.stringify({ mcp: { legacy: { type: 'remote', url: 'https://legacy.example.org/mcp' } } }, null, 2);
+    fs.writeFileSync(both.jsonPath, jsonInitial);
+    fs.writeFileSync(both.jsoncPath, JSON.stringify({ mcp: {} }, null, 2));
+    assert.equal(resolveClientConfigPath('kilo', both.opts), both.jsoncPath);
+    const [bothDetected] = detectInstalledClients({ ...both.opts, clientIds: ['kilo'], includeMissing: true });
+    assert.equal(bothDetected?.configPath, both.jsoncPath);
+    const bothConnect = runConnectCli([
+      'connect', '--client', 'kilo', '--slug', 'demo-srv', '--name', 'Demo',
+      '--url', mcpUrl, '--no-backup',
+    ], both.opts);
+    assert.equal(bothConnect.filePath, both.jsoncPath);
+    assert.equal(fs.readFileSync(both.jsonPath, 'utf8'), jsonInitial);
+    assert.equal(JSON.parse(fs.readFileSync(both.jsoncPath, 'utf8')).mcp['demo-srv'].url, mcpUrl);
+    const bothRm = runConnectCli(['disconnect', '--client', 'kilo', '--slug', 'demo-srv', '--no-backup'], both.opts);
+    assert.equal(bothRm.filePath, both.jsoncPath);
+    assert.equal(fs.readFileSync(both.jsonPath, 'utf8'), jsonInitial);
+    assert.equal(Object.hasOwn(JSON.parse(fs.readFileSync(both.jsoncPath, 'utf8')).mcp, 'demo-srv'), false);
+
+    // 5. Symlinked kilo.jsonc (even when kilo.json exists) reports symlink_refused.
+    const symJsonc = makeCase('sym-jsonc');
+    const targetFile = path.join(root, 'target.json');
+    fs.writeFileSync(targetFile, '{}');
+    fs.writeFileSync(symJsonc.jsonPath, '{}');
+    fs.symlinkSync(targetFile, symJsonc.jsoncPath);
+    assert.equal(resolveClientConfigPath('kilo', symJsonc.opts), symJsonc.jsoncPath);
+    const [symJsoncDetected] = detectInstalledClients({ ...symJsonc.opts, clientIds: ['kilo'], includeMissing: true });
+    assert.equal(symJsoncDetected?.installed, false);
+    assert.equal(symJsoncDetected?.symlinkRefused, true);
+    assert.equal(symJsoncDetected?.reason, 'symlink_refused');
+    assert.equal(symJsoncDetected?.configPath, symJsonc.jsoncPath);
+
+    // 6. Missing kilo.jsonc + symlinked kilo.json reports symlink_refused.
+    const symJson = makeCase('sym-json');
+    fs.symlinkSync(targetFile, symJson.jsonPath);
+    assert.equal(resolveClientConfigPath('kilo', symJson.opts), symJson.jsonPath);
+    const [symJsonDetected] = detectInstalledClients({ ...symJson.opts, clientIds: ['kilo'], includeMissing: true });
+    assert.equal(symJsonDetected?.installed, false);
+    assert.equal(symJsonDetected?.symlinkRefused, true);
+    assert.equal(symJsonDetected?.reason, 'symlink_refused');
+    assert.equal(symJsonDetected?.configPath, symJson.jsonPath);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
