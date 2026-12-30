@@ -734,6 +734,12 @@ test('Draft 2020-12 JSON Schemas validate both live registries and reject invali
   upperSchemeOAuth.providers[0].authorizeUrl = 'HTTPS://example.org/auth';
   assert.deepEqual(validateAgainstSchema(upperSchemeOAuth, oauthSchema), []);
 
+  const i18nDocClient = structuredClone(aiClientsRaw);
+  i18nDocClient.clients[0].docUrl = 'https://example.org/docs/instalación';
+  assert.deepEqual(validateAgainstSchema(i18nDocClient, aiSchema), []);
+  assert.equal(aiSchema.$defs.httpsUrl.format, undefined);
+  assert.equal(oauthSchema.$defs.httpsUrl.format, undefined);
+
   const badOAuthAuth = structuredClone(oauthRaw);
   badOAuthAuth.providers[0].clientAuth = 'magic_auth';
   assert.ok(validateAgainstSchema(badOAuthAuth, oauthSchema).length > 0);
