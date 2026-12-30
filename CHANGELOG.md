@@ -8,6 +8,15 @@ All notable changes to `@colorado-startups/ai-application-connectors` are record
 - Starting at `1.0.0`: follows [Semantic Versioning 2.0.0](https://semver.org/).
 - Git release tags use the form `vX.Y.Z` and must match `package.json` `version`.
 
+## [0.3.2] - 2026-12-30
+
+Patch release emitting `type: "http"` for remote `claude-code` and `jan` Streamable HTTP configs (`#49`) and preferring Kilo Code's default `kilo.jsonc` with `kilo.json` fallback (`#50`) (`#51`).
+
+### Fixed
+
+- **Remote `claude-code` and `jan` Streamable HTTP configs (`#49`, `#51`)**: Added `mcpServersHttp` (`{ mcpServers: { [slug]: { type: "http", url } } }`) to `registry/ai-clients.json` (`jan`), `schema/ai-clients.schema.json`, `registry/index.d.ts`, `registry/index.mjs`, and `connect/writer.mjs`. Preserved the `claude-code` variant in `connect/cli.mjs` and `connect/writer.mjs` (`ALIAS_REMOTE_CONFIG_KINDS`) so remote `claude-code` and `jan` configs emit `type: "http"` while `claude` and `claude-desktop` keep url-only `mcpServers`.
+- **Kilo default `kilo.jsonc` with `kilo.json` fallback (`#50`, `#51`)**: Updated `kilo` `configPath`, per-OS `configPaths`, and `stepsTemplate` in `registry/ai-clients.json` to `~/.config/kilo/kilo.jsonc` (refreshing `checkedAt` to `2026-12-30`) and added `lstatSync`-only fallback resolution in `connect/paths.mjs` (`CLIENT_FALLBACK_CONFIG_PATHS`) so `resolveClientConfigPath` and `detectInstalledClients` prefer `kilo.jsonc`, fall back to `kilo.json` when `kilo.jsonc` is missing, and refuse symlinked `kilo.jsonc` or `kilo.json`.
+
 ## [0.3.1] - 2026-12-29
 
 Patch release replacing 4 broken documentation URLs across the AI client and OAuth provider registries and populating OIDC `issuer` and `jwksUrl` metadata for 6 OIDC providers (`#47`).

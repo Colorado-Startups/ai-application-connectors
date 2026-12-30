@@ -1,6 +1,6 @@
 {
   "name": "@colorado-startups/ai-application-connectors",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Open-source registry of 23 non-PRC AI desktop and CLI applications (with locked Top 7 open/closed metadata), 15 OAuth/OIDC auth-capability mappings, atomic 0600 MCP config writers, and multi-directory packagers.",
   "license": "Apache-2.0",
   "type": "module",
