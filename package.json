@@ -66,9 +66,11 @@
     "check:dashes": "node tools/check-dashes.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"registry/*.test.mjs\" \"connect/*.test.mjs\" \"pack/*.test.mjs\"",
+    "test:workerd": "workerd test test/workerd.capnp",
     "check:pack": "node tools/check-pack.mjs"
   },
   "devDependencies": {
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "workerd": "1.20261227.1"
   }
 }

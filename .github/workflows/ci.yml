@@ -21,6 +21,19 @@ jobs:
         npm run check:dashes
         npm run typecheck
         npm test
+        npm run test:workerd
+        npm run check:pack
+        npm audit --omit=dev --audit-level=high
+      timeout: 15
+  ci-node24:
+    uses: SoulCraft-Org/bastion/.github/workflows/ci-standard.yml@0719662ec0229ad14c8d1aca4a5f2dfd4c954abf # v7.2.0 plus 45 commits (untagged)
+    with:
+      node-version: "24"
+      short: |
+        npm run check:dashes
+        npm run typecheck
+        npm test
+        npm run test:workerd
         npm run check:pack
         npm audit --omit=dev --audit-level=high
       timeout: 15

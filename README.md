@@ -94,7 +94,7 @@ const recipe = renderClientRecipe(hermes, {
 | `AAC-8` | `P0` | Sync 23-app registry, publish npm & wire `coloradostartups.org/connect` parity | Done (`v0.1.2` live on npm, [#27](https://github.com/Colorado-Startups/ai-application-connectors/pull/27), [#28](https://github.com/Colorado-Startups/ai-application-connectors/pull/28), [#30](https://github.com/Colorado-Startups/ai-application-connectors/pull/30), [#35](https://github.com/Colorado-Startups/ai-application-connectors/pull/35), [post-quantum-encrypted-logins#67](https://github.com/Colorado-Startups/post-quantum-encrypted-logins/pull/67), [website#675](https://github.com/Colorado-Startups/website/pull/675)) |
 | `AAC-9` | `P1` | Add cross-platform OS config path resolution and installed client detection | Done |
 | `AAC-10` | `P1` | Add stdio transport writes, dry-run diffs, and universal `connect` CLI | Done |
-| `AAC-11` | `P2` | Add Cloudflare `workerd` and Node 24/26 portability verification to CI | Todo |
+| `AAC-11` | `P2` | Add Cloudflare `workerd` and Node 24/26 portability verification to CI | Done |
 | `AAC-12` | `P2` | Publish Draft 2020-12 JSON Schemas for non-JS and Rust consumers | Todo |
 | `AAC-13` | `P3` | Add registry freshness, doc URL, and OIDC discovery drift audit | Todo |
 
@@ -104,6 +104,7 @@ const recipe = renderClientRecipe(hermes, {
 npm run check:dashes
 npm run typecheck
 npm test
+npm run test:workerd
 npm run check:pack
 ```
 
