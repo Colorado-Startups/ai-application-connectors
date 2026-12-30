@@ -8,6 +8,18 @@ All notable changes to `@colorado-startups/ai-application-connectors` are record
 - Starting at `1.0.0`: follows [Semantic Versioning 2.0.0](https://semver.org/).
 - Git release tags use the form `vX.Y.Z` and must match `package.json` `version`.
 
+## [0.3.1] - 2026-12-29
+
+Patch release replacing 4 broken documentation URLs across the AI client and OAuth provider registries and populating OIDC `issuer` and `jwksUrl` metadata for 6 OIDC providers (`#47`).
+
+### Fixed
+
+- **4 broken `docUrl` entries (`#47`)**: Updated `kilo` (`https://kilo.ai/docs/automate/mcp/using-in-kilo-code`), `boodlebox` (`https://help.boodlebox.ai/article/connect-mcp-server`), `civitai` (`https://developer.civitai.com/site/oauth/`), and `orcid` (`https://info.orcid.org/documentation/api-tutorials/`), refreshing `checkedAt` to `2026-12-29`.
+
+### Added
+
+- **6 OIDC `issuer` and `jwksUrl` entries (`#47`)**: Populated canonical OIDC discovery `issuer` and `jwksUrl` values for `huggingface`, `google`, `gitlab`, `linkedin`, `slack`, and `orcid` in `registry/oauth-providers.json` (keeping `microsoft` `issuer: null` for multi-tenant `/common`).
+
 ## [0.3.0] - 2026-12-29
 
 Minor release adding Cloudflare `workerd` and Node `24`/`26` CI portability checks (`AAC-11`), Draft `2020-12` JSON Schemas (`AAC-12`), and the offline-tested registry freshness, doc URL, and OIDC discovery drift audit (`AAC-13`) (`#41`, `#42`, `#43`).
