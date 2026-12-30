@@ -140,7 +140,10 @@ test('registry/ai-clients.json validates with 23 unique non-PRC open-weight-firs
   assert.equal(boodlebox.name, 'BoodleBox');
   assert.equal(boodlebox.configFormat, 'portal');
   assert.deepEqual(boodlebox.transports, ['streamable-http']);
-  assert.equal(boodlebox.docUrl, 'https://boodlebox.ai/kb/how-to-connect-an-mcp-server');
+  assert.equal(boodlebox.docUrl, 'https://help.boodlebox.ai/article/connect-mcp-server');
+
+  const kilo = getClient('kilo');
+  assert.equal(kilo?.docUrl, 'https://kilo.ai/docs/automate/mcp/using-in-kilo-code');
 
   const openhands = getClient('openhands');
   assert.equal(openhands?.configPath, '~/.openhands/mcp.json');
@@ -226,9 +229,9 @@ test('aliases resolve legacy cursor/windsurf and split Google/Microsoft vendors 
 test('registry/oauth-providers.json validates 15 unique providers across featured, ai-app, and community tiers', () => {
   const summary = validateOAuthProvidersRegistry();
   assert.equal(summary.count, 15);
-  assert.equal(summary.checkedAt, '2026-12-25');
+  assert.equal(summary.checkedAt, '2026-12-29');
   assert.equal(OAUTH_PROVIDERS_VERSION, '1.0.0');
-  assert.equal(OAUTH_PROVIDERS_CHECKED_AT, '2026-12-25');
+  assert.equal(OAUTH_PROVIDERS_CHECKED_AT, '2026-12-29');
   assert.equal(OAUTH_PROVIDERS.length, 15);
   assert.equal(new Set(OAUTH_PROVIDER_IDS).size, 15);
 
@@ -244,6 +247,21 @@ test('registry/oauth-providers.json validates 15 unique providers across feature
   assert.equal(getOAuthProvider('apple')?.clientAuth, 'apple_client_secret_jwt');
   assert.equal(getOAuthProvider('kaggle')?.clientAuth, 'pkce_public_or_basic');
   assert.equal(getOAuthProvider('linkedin')?.pkce, false);
+  assert.equal(getOAuthProvider('civitai')?.docUrl, 'https://developer.civitai.com/site/oauth/');
+  assert.equal(getOAuthProvider('orcid')?.docUrl, 'https://info.orcid.org/documentation/api-tutorials/');
+  assert.equal(getOAuthProvider('microsoft')?.issuer, null);
+  for (const [id, issuer, jwksUrl] of [
+    ['huggingface', 'https://huggingface.co', 'https://huggingface.co/oauth/jwks'],
+    ['google', 'https://accounts.google.com', 'https://www.googleapis.com/oauth2/v3/certs'],
+    ['gitlab', 'https://gitlab.com', 'https://gitlab.com/oauth/discovery/keys'],
+    ['linkedin', 'https://www.linkedin.com/oauth', 'https://www.linkedin.com/oauth/openid/jwks'],
+    ['slack', 'https://slack.com', 'https://slack.com/openid/connect/keys'],
+    ['orcid', 'https://orcid.org', 'https://orcid.org/oauth/jwks'],
+  ]) {
+    const provider = getOAuthProvider(id);
+    assert.equal(provider?.issuer, issuer, `${id} issuer`);
+    assert.equal(provider?.jwksUrl, jwksUrl, `${id} jwksUrl`);
+  }
   assert.equal(getOAuthProvider('bad\uD800id'), null);
 
   for (const provider of OAUTH_PROVIDERS) {
