@@ -1,0 +1,39 @@
+name: freshness-audit
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 14 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: freshness-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: audit
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
+      - name: Run registry freshness and OIDC drift audit
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/freshness-audit.md"
+          set +e
+          node tools/check-freshness.mjs --markdown > "$OUT"
+          STATUS=$?
+          set -e
+          cat "$OUT" >> "$GITHUB_STEP_SUMMARY"
+          cat "$OUT"
+          exit "$STATUS"
