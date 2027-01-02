@@ -363,10 +363,10 @@ test('writeClientConfig works without clientId across custom json/toml/yaml form
   }
 });
 
-test('all 34 AI clients complete round-trip or reject portal-only clients', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-all34-'));
+test('all 33 AI clients complete round-trip or reject portal-only clients', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-all33-'));
   try {
-    assert.equal(AI_CLIENTS.length, 34);
+    assert.equal(AI_CLIENTS.length, 33);
     let portalCount = 0;
     let fileCount = 0;
 
@@ -434,7 +434,7 @@ test('all 34 AI clients complete round-trip or reject portal-only clients', () =
       assert.equal(fs.readFileSync(target, 'utf8').includes('https://updated.example.org/mcp'), false);
     }
 
-    assert.equal(portalCount, 11);
+    assert.equal(portalCount, 10);
     assert.equal(fileCount, 23);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -1566,7 +1566,7 @@ test('YAML writer preserves trailing blank lines for |+ and >+ block scalars at 
   }
 });
 
-test('resolveClientConfigPath resolves all 34 clients across darwin, linux, and win32 with env isolation and validation', () => {
+test('resolveClientConfigPath resolves all 33 clients across darwin, linux, and win32 with env isolation and validation', () => {
   const darwinOpts = { platform: 'darwin', homeDir: '/Users/alice', cwd: '/Users/alice/work/app', env: {} };
   const linuxOpts = { platform: 'linux', homeDir: '/home/alice', cwd: '/home/alice/work/app', env: {} };
   const winOpts = { platform: 'win32', homeDir: 'C:\\Users\\alice', cwd: 'C:\\Users\\alice\\work\\app', env: {} };
@@ -1640,7 +1640,6 @@ test('resolveClientConfigPath resolves all 34 clients across darwin, linux, and 
     boodlebox: { darwin: null, linux: null, win32: null },
     'open-webui': { darwin: null, linux: null, win32: null },
     continue: { darwin: null, linux: null, win32: null },
-    'cherry-studio': { darwin: null, linux: null, win32: null },
     paperclip: { darwin: null, linux: null, win32: null },
     librechat: { darwin: null, linux: null, win32: null },
     'grok-chat': { darwin: null, linux: null, win32: null },
@@ -1844,7 +1843,7 @@ test('detectInstalledClients detects files and dirs without reading contents and
 
   const unreadablePath = path.join(homeDir, '.hermes', 'config.yaml');
   try {
-    // 1. Empty dirs -> [] by default, 23 entries with includeMissing.
+    // 1. Empty dirs -> [] by default, 33 entries with includeMissing.
     assert.deepEqual(detectInstalledClients({ platform: 'linux', homeDir, cwd, env: { XDG_CONFIG_HOME: xdgConfig, XDG_DATA_HOME: xdgData } }), []);
     const allEmpty = detectInstalledClients({
       platform: 'linux',
@@ -1853,8 +1852,8 @@ test('detectInstalledClients detects files and dirs without reading contents and
       env: { XDG_CONFIG_HOME: xdgConfig, XDG_DATA_HOME: xdgData },
       includeMissing: true,
     });
-    assert.equal(allEmpty.length, 34);
-    assert.equal(allEmpty.filter((e) => e.reason === 'portal_only').length, 11);
+    assert.equal(allEmpty.length, 33);
+    assert.equal(allEmpty.filter((e) => e.reason === 'portal_only').length, 10);
     assert.equal(allEmpty.filter((e) => e.reason === 'missing').length, 23);
 
     // 2. Unreadable 0o000 config file is detected without reading contents.
@@ -2130,8 +2129,8 @@ test('detectInstalledClients handles claude-code variant paths and avoids shared
   }
 });
 
-test('all 34 AI clients complete stdio round-trip or reject portal-only clients', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-stdio-all23-'));
+test('all 33 AI clients complete stdio round-trip or reject portal-only clients', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-connect-stdio-all33-'));
   try {
     let portalCount = 0;
     let fileCount = 0;
@@ -2248,7 +2247,7 @@ test('all 34 AI clients complete stdio round-trip or reject portal-only clients'
       assert.equal(fs.readFileSync(target, 'utf8').includes('@example/demo-mcp-v2'), false);
     }
 
-    assert.equal(portalCount, 11);
+    assert.equal(portalCount, 10);
     assert.equal(fileCount, 23);
 
     // Format preservation for JSONC comments, Vibe empty array, and YAML 4-space + |+ block scalars.
@@ -2515,7 +2514,7 @@ test('parseConnectCli and runConnectCli handle list, connect, disconnect, help, 
     // Help & list.
     assert.equal(runConnectCli(['--help']).command, 'help');
     const allList = runConnectCli(['list'], runtimeOpts);
-    assert.equal(allList.count, 34);
+    assert.equal(allList.count, 33);
     assert.equal(allList.clients.filter((c) => c.writable).length, 23);
     assert.equal(runConnectCli(['list', '--installed'], runtimeOpts).count, 0);
 
@@ -2622,7 +2621,7 @@ test('connect/cli.mjs executes directly through a symlink like npm .bin', () => 
     assert.match(helpRun.stdout, /ai-connectors-connect/);
 
     const listStdout = execFileSync(symlinkBin, ['list'], { cwd, env, encoding: 'utf8' });
-    assert.equal(JSON.parse(listStdout).count, 34);
+    assert.equal(JSON.parse(listStdout).count, 33);
 
     const targetFile = path.join(dir, 'hermes.yaml');
     const dryStdout = execFileSync(

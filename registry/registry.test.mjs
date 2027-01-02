@@ -53,17 +53,17 @@ test('root index.mjs re-exports registry API cleanly and has zero node:* imports
   }
 });
 
-test('registry/ai-clients.json validates with 34 unique non-PRC open-weight-first entries and locked Top 7 metadata', () => {
+test('registry/ai-clients.json validates with 33 unique non-PRC open-weight-first entries and locked Top 7 metadata', () => {
   const summary = validateRegistry();
-  assert.equal(summary.count, 34);
+  assert.equal(summary.count, 33);
   assert.equal(summary.oauthProviderCount, 15);
   assert.equal(summary.featuredOpenCount, 7);
   assert.equal(summary.featuredClosedCount, 7);
   assert.equal(summary.checkedAt, '2026-12-31');
   assert.equal(REGISTRY_VERSION, '1.3.0');
   assert.equal(CHECKED_AT, '2026-12-31');
-  assert.equal(AI_CLIENTS.length, 34);
-  assert.equal(new Set(AI_CLIENT_IDS).size, 34);
+  assert.equal(AI_CLIENTS.length, 33);
+  assert.equal(new Set(AI_CLIENT_IDS).size, 33);
   assert.deepEqual(AI_CLIENT_IDS, [
     'hermes',
     'goose',
@@ -80,7 +80,6 @@ test('registry/ai-clients.json validates with 34 unique non-PRC open-weight-firs
     'lmstudio',
     'open-webui',
     'continue',
-    'cherry-studio',
     'paperclip',
     'librechat',
     'boodlebox',
@@ -100,15 +99,15 @@ test('registry/ai-clients.json validates with 34 unique non-PRC open-weight-firs
     'raycast',
     'warp',
   ]);
-  assert.equal(AI_CLIENTS.slice(0, 18).every((c) => c.localOpenWeight === true), true);
-  assert.equal(AI_CLIENTS.slice(18).every((c) => c.localOpenWeight === false), true);
+  assert.equal(AI_CLIENTS.slice(0, 17).every((c) => c.localOpenWeight === true), true);
+  assert.equal(AI_CLIENTS.slice(17).every((c) => c.localOpenWeight === false), true);
   assert.deepEqual(AI_CLIENT_AUTH_MODES, ['oauth21_dcr', 'pairing_code']);
   assert.deepEqual(DEFAULT_AI_CONNECTOR_SCOPES, ['mcp:read', 'mcp:tools']);
 
   const groups = groupClientsByTier();
   assert.deepEqual(Object.keys(groups), [...CLIENT_TIERS]);
   assert.equal(groups['oss-team'].length, 11);
-  assert.equal(groups['oss-local'].length, 5);
+  assert.equal(groups['oss-local'].length, 4);
   assert.equal(groups.everyday.length, 10);
   assert.equal(groups.ide.length, 8);
 
@@ -570,7 +569,7 @@ test('exports are deeply frozen and load without globalThis.structuredClone', as
   delete globalThis.structuredClone;
   try {
     const mod = await import('./index.mjs?no-structured-clone=1');
-    assert.equal(mod.validateRegistry().count, 34);
+    assert.equal(mod.validateRegistry().count, 33);
     assert.equal(mod.validateOAuthProvidersRegistry().count, 15);
   } finally {
     if (prevDesc) {

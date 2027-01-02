@@ -10,18 +10,18 @@ All notable changes to `@colorado-startups/ai-application-connectors` are record
 
 ## [0.4.0] - 2027-01-01
 
-Minor release expanding the canonical non-PRC AI client registry from 23 to 34 applications (`schemaVersion` `1.3.0`), adding 11 non-PRC apps from Colorado Startups' Q4 2026 roster while preserving strict `PRC_BLOCKED_DOMAINS` and `PRC_EXCLUDED_TOKENS` guardrails, promoting `codex` into Top 7 closed slot 7, and keeping `boodlebox` as a non-featured compatibility entry.
+Minor release expanding the canonical non-PRC AI client registry from 23 to 33 applications (`schemaVersion` `1.3.0`), adding 10 non-PRC apps from Colorado Startups' Q4 2026 roster while preserving strict `PRC_BLOCKED_DOMAINS` and `PRC_EXCLUDED_TOKENS` guardrails, promoting `codex` into Top 7 closed slot 7, and keeping `boodlebox` as a non-featured compatibility entry.
 
 ### Added
 
-- **5 Light Side (`localOpenWeight: true`, `oss: true`) entries (`18` total):** `open-webui`, `continue`, `cherry-studio`, `paperclip`, and `librechat`.
+- **4 Light Side (`localOpenWeight: true`, `oss: true`) entries (`17` total):** `open-webui`, `continue`, `paperclip`, and `librechat`. (`cherry-studio` is excluded because it is PRC-headquartered and its docs redirect to a `.cn` domain.)
 - **6 Dark Side (`localOpenWeight: false`, `oss: false`) entries (`16` total):** `codex` (file-based TOML), `grok-chat`, `perplexity`, `jetbrains-ai`, `raycast`, and `warp` (file-based JSON).
 
 ### Changed
 
 - **Featured Top 7 closed roster:** Replaced `boodlebox` with `codex` at rank `7` (`boodlebox` remains in the registry with `recommended: false`, `featuredGroup: null`, `featuredRank: null` for backwards compatibility).
-- **Alias split for `codex`:** Removed `codex`, `codex-desktop`, and `codex-cli` aliases from `openai` (now owned by `codex`).
-- **Tiers and counts:** `34` clients total (`11` `oss-team`, `5` `oss-local`, `10` `everyday`, `8` `ide`; `23` file-based, `11` portal).
+- **Alias split for `codex`:** Removed `codex`, `codex-desktop`, and `codex-cli` aliases from `openai` (now owned by `codex`). Both `openai` and `codex` intentionally keep `configFormat: "toml"` targeting `~/.codex/config.toml` for backwards compatibility with existing `openai` connect callers and tests.
+- **Tiers and counts:** `33` clients total (`11` `oss-team`, `4` `oss-local`, `10` `everyday`, `8` `ide`; `23` file-based, `10` portal).
 
 ## [0.3.2] - 2026-12-30
 
