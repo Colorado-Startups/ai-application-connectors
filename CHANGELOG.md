@@ -8,6 +8,21 @@ All notable changes to `@colorado-startups/ai-application-connectors` are record
 - Starting at `1.0.0`: follows [Semantic Versioning 2.0.0](https://semver.org/).
 - Git release tags use the form `vX.Y.Z` and must match `package.json` `version`.
 
+## [0.4.0] - 2027-01-01
+
+Minor release expanding the canonical non-PRC AI client registry from 23 to 34 applications (`schemaVersion` `1.3.0`), adding 11 non-PRC apps from Colorado Startups' Q4 2026 roster while preserving strict `PRC_BLOCKED_DOMAINS` and `PRC_EXCLUDED_TOKENS` guardrails, promoting `codex` into Top 7 closed slot 7, and keeping `boodlebox` as a non-featured compatibility entry.
+
+### Added
+
+- **5 Light Side (`localOpenWeight: true`, `oss: true`) entries (`18` total):** `open-webui`, `continue`, `cherry-studio`, `paperclip`, and `librechat`.
+- **6 Dark Side (`localOpenWeight: false`, `oss: false`) entries (`16` total):** `codex` (file-based TOML), `grok-chat`, `perplexity`, `jetbrains-ai`, `raycast`, and `warp` (file-based JSON).
+
+### Changed
+
+- **Featured Top 7 closed roster:** Replaced `boodlebox` with `codex` at rank `7` (`boodlebox` remains in the registry with `recommended: false`, `featuredGroup: null`, `featuredRank: null` for backwards compatibility).
+- **Alias split for `codex`:** Removed `codex`, `codex-desktop`, and `codex-cli` aliases from `openai` (now owned by `codex`).
+- **Tiers and counts:** `34` clients total (`11` `oss-team`, `5` `oss-local`, `10` `everyday`, `8` `ide`; `23` file-based, `11` portal).
+
 ## [0.3.2] - 2026-12-30
 
 Patch release emitting `type: "http"` for remote `claude-code` and `jan` Streamable HTTP configs (`#49`) and preferring Kilo Code's default `kilo.jsonc` with `kilo.json` fallback (`#50`) (`#51`).

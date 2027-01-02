@@ -54,7 +54,7 @@ export const portability = {
     assertEqual(rootApi.OAUTH_PROVIDERS, OAUTH_PROVIDERS, 'root re-export OAUTH_PROVIDERS');
     assertEqual(rootApi.PRC_BLOCKED_DOMAINS, PRC_BLOCKED_DOMAINS, 'root re-export PRC_BLOCKED_DOMAINS');
 
-    assertEqual(AI_CLIENTS.length, 23, 'AI_CLIENTS count');
+    assertEqual(AI_CLIENTS.length, 34, 'AI_CLIENTS count');
     assertEqual(OAUTH_PROVIDERS.length, 15, 'OAUTH_PROVIDERS count');
     assertEqual(FEATURED_OPEN_CLIENT_IDS.length, 7, 'FEATURED_OPEN_CLIENT_IDS count');
     assertEqual(FEATURED_CLOSED_CLIENT_IDS.length, 7, 'FEATURED_CLOSED_CLIENT_IDS count');
@@ -62,7 +62,7 @@ export const portability = {
     assertEqual(CONFIG_PLATFORMS.length, 3, 'CONFIG_PLATFORMS count');
 
     const regSummary = validateRegistry();
-    assertEqual(regSummary.count, 23, 'validateRegistry count');
+    assertEqual(regSummary.count, 34, 'validateRegistry count');
     assertEqual(regSummary.oauthProviderCount, 15, 'validateRegistry oauthProviderCount');
     assertEqual(regSummary.featuredOpenCount, 7, 'validateRegistry featuredOpenCount');
     assertEqual(regSummary.featuredClosedCount, 7, 'validateRegistry featuredClosedCount');
@@ -76,7 +76,10 @@ export const portability = {
     assertEqual(filterClientsForApp(['gemini', 'gemini-cli']).length, 1, 'filterClientsForApp dedupe');
 
     const tiers = groupClientsByTier();
-    assertEqual(tiers['oss-team'].length, 8, 'oss-team count');
+    assertEqual(tiers['oss-team'].length, 11, 'oss-team count');
+    assertEqual(tiers['oss-local'].length, 5, 'oss-local count');
+    assertEqual(tiers.everyday.length, 10, 'everyday count');
+    assertEqual(tiers.ide.length, 8, 'ide count');
     const featured = getFeaturedClients();
     assertEqual(featured.open.length, 7, 'featured open count');
     assertEqual(featured.closed.length, 7, 'featured closed count');
