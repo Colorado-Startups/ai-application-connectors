@@ -1853,8 +1853,8 @@ test('detectInstalledClients detects files and dirs without reading contents and
       includeMissing: true,
     });
     assert.equal(allEmpty.length, 33);
-    assert.equal(allEmpty.filter((e) => e.reason === 'portal_only').length, 10);
-    assert.equal(allEmpty.filter((e) => e.reason === 'missing').length, 23);
+    assert.equal(allEmpty.filter((e) => e.reason === 'portal_only').length, 11);
+    assert.equal(allEmpty.filter((e) => e.reason === 'missing').length, 22);
 
     // 2. Unreadable 0o000 config file is detected without reading contents.
     fs.mkdirSync(path.dirname(unreadablePath), { recursive: true });
@@ -1921,7 +1921,7 @@ test('detectInstalledClients detects files and dirs without reading contents and
     assert.equal(byId.get('openclaw')?.installed, false);
     assert.equal(byId.get('openclaw')?.reason, 'invalid_target');
 
-    for (const symId of ['openhands', 'openai', 'grok']) {
+    for (const symId of ['openhands', 'codex', 'grok']) {
       assert.equal(byId.get(symId)?.installed, false, `${symId} must not be treated as installed`);
       assert.equal(byId.get(symId)?.symlinkRefused, true, `${symId} must flag symlinkRefused`);
       assert.equal(byId.get(symId)?.reason, 'symlink_refused', `${symId} must report symlink_refused`);
@@ -2910,5 +2910,71 @@ test('kilo resolves default kilo.jsonc with kilo.json fallback and symlink safet
     assert.equal(symJsonDetected?.configPath, symJson.jsonPath);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('detectInstalledClients and CLI deduplicate shared Codex TOML path when scanning openai and codex', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-codex-dedupe-'));
+  const homeDir = path.join(dir, 'home');
+  const cwd = path.join(dir, 'cwd');
+  const xdgConfig = path.join(dir, 'xdg-config');
+  const xdgData = path.join(dir, 'xdg-data');
+  for (const d of [homeDir, cwd, xdgConfig, xdgData]) {
+    fs.mkdirSync(d, { recursive: true });
+  }
+  const codexFile = path.join(homeDir, '.codex', 'config.toml');
+  fs.mkdirSync(path.dirname(codexFile), { recursive: true });
+  fs.writeFileSync(codexFile, '# existing codex config\n');
+
+  try {
+    const env = { XDG_CONFIG_HOME: xdgConfig, XDG_DATA_HOME: xdgData };
+    const detected = detectInstalledClients({ platform: 'linux', homeDir, cwd, env });
+    assert.deepEqual(detected.map((e) => e.id), ['codex']);
+
+    const cliInstalled = runConnectCli(['list', '--installed'], { platform: 'linux', homeDir, cwd, env });
+    assert.deepEqual(cliInstalled.clients.map((c) => c.id), ['codex']);
+
+    // Explicit legacy openai lookup and direct write still target the Codex TOML file.
+    const explicitOpenai = detectInstalledClients({
+      platform: 'linux',
+      homeDir,
+      cwd,
+      env,
+      clientIds: ['openai'],
+      includeMissing: true,
+    });
+    assert.equal(explicitOpenai.length, 1);
+    assert.equal(explicitOpenai[0]?.id, 'openai');
+    assert.equal(explicitOpenai[0]?.installed, true);
+    assert.equal(explicitOpenai[0]?.reason, 'config_file');
+    assert.equal(explicitOpenai[0]?.configPath, codexFile);
+
+    const written = writeClientConfig({
+      filePath: codexFile,
+      clientId: 'openai',
+      slug: 'legacy-srv',
+      name: 'Legacy Server',
+      mcpUrl: 'https://legacy.example.org/mcp',
+    });
+    assert.equal(written.changed, true);
+
+    // Symlinked Codex TOML is still refused on explicit legacy openai lookup.
+    const symDir = path.join(dir, 'sym-home');
+    const symCodex = path.join(symDir, '.codex', 'config.toml');
+    fs.mkdirSync(path.dirname(symCodex), { recursive: true });
+    fs.symlinkSync(codexFile, symCodex);
+    const symOpenai = detectInstalledClients({
+      platform: 'linux',
+      homeDir: symDir,
+      cwd,
+      env,
+      clientIds: ['openai'],
+      includeMissing: true,
+    });
+    assert.equal(symOpenai[0]?.installed, false);
+    assert.equal(symOpenai[0]?.symlinkRefused, true);
+    assert.equal(symOpenai[0]?.reason, 'symlink_refused');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
