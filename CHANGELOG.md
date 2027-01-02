@@ -8,6 +8,15 @@ All notable changes to `@colorado-startups/ai-application-connectors` are record
 - Starting at `1.0.0`: follows [Semantic Versioning 2.0.0](https://semver.org/).
 - Git release tags use the form `vX.Y.Z` and must match `package.json` `version`.
 
+## [0.4.1] - 2027-01-01
+
+Patch release deduplicating `openai` / `codex` shared Codex TOML discovery and aligning `librechat` setup-step wording with its `mcpServersHttp` recipe.
+
+### Fixed
+
+- **Deduplicated Codex TOML discovery (`connect/paths.mjs`):** When both `openai` and `codex` are present in a `detectInstalledClients()` / `list --installed` scan, `openai` reports `reason: 'portal_only'` instead of double-counting `~/.codex/config.toml` alongside `codex`. Explicit legacy `clientIds: ['openai']`, `resolveClientConfigPath('openai')`, and `writeClientConfig({ clientId: 'openai' })` remain unchanged.
+- **LibreChat step wording (`registry/ai-clients.json`):** Updated `librechat.stepsTemplate` to specify `type http (Streamable HTTP)` matching its `mcpServersHttp` recipe.
+
 ## [0.4.0] - 2027-01-01
 
 Minor release expanding the canonical non-PRC AI client registry from 23 to 33 applications (`schemaVersion` `1.3.0`), adding 10 non-PRC apps from Colorado Startups' Q4 2026 roster while preserving strict `PRC_BLOCKED_DOMAINS` and `PRC_EXCLUDED_TOKENS` guardrails, promoting `codex` into Top 7 closed slot 7, and keeping `boodlebox` as a non-featured compatibility entry.

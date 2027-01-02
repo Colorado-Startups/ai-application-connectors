@@ -450,6 +450,7 @@ export function detectInstalledClients(opts = {}) {
     };
   }
 
+  const hasCodexInScan = clients.some((c) => c.id === 'codex');
   const results = [];
   for (const client of clients) {
     const canonicalAllowDirOnly = !REQUIRE_CONFIG_FILE_CLIENT_IDS.has(client.id);
@@ -457,7 +458,21 @@ export function detectInstalledClients(opts = {}) {
     const fallbackAliases = CANONICAL_FALLBACK_ALIASES[client.id] || [];
     let entry;
 
-    if (tokens && tokens.length > 0 && tokens.every((t) => Object.hasOwn(ALIAS_CONFIG_PATHS, t))) {
+    if (client.id === 'openai' && hasCodexInScan) {
+      // Avoid double-counting ~/.codex/config.toml when both openai and codex are in the scan.
+      entry = {
+        id: client.id,
+        name: client.name,
+        configFormat: client.configFormat,
+        configPath: null,
+        configDir: null,
+        installed: false,
+        configExists: false,
+        configDirExists: false,
+        symlinkRefused: false,
+        reason: 'portal_only',
+      };
+    } else if (tokens && tokens.length > 0 && tokens.every((t) => Object.hasOwn(ALIAS_CONFIG_PATHS, t))) {
       // Caller explicitly requested only variant alias(es) (e.g. ['claude-code']).
       entry = probeEntry(client, tokens[0], ALIAS_CONFIG_PATHS[tokens[0]].allowDirOnly);
       for (const variantKey of tokens.slice(1)) {
