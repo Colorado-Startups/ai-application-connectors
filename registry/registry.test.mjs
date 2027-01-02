@@ -53,17 +53,17 @@ test('root index.mjs re-exports registry API cleanly and has zero node:* imports
   }
 });
 
-test('registry/ai-clients.json validates with 23 unique non-PRC open-weight-first entries and locked Top 7 metadata', () => {
+test('registry/ai-clients.json validates with 33 unique non-PRC open-weight-first entries and locked Top 7 metadata', () => {
   const summary = validateRegistry();
-  assert.equal(summary.count, 23);
+  assert.equal(summary.count, 33);
   assert.equal(summary.oauthProviderCount, 15);
   assert.equal(summary.featuredOpenCount, 7);
   assert.equal(summary.featuredClosedCount, 7);
-  assert.equal(summary.checkedAt, '2026-12-30');
-  assert.equal(REGISTRY_VERSION, '1.2.0');
-  assert.equal(CHECKED_AT, '2026-12-30');
-  assert.equal(AI_CLIENTS.length, 23);
-  assert.equal(new Set(AI_CLIENT_IDS).size, 23);
+  assert.equal(summary.checkedAt, '2026-12-31');
+  assert.equal(REGISTRY_VERSION, '1.3.0');
+  assert.equal(CHECKED_AT, '2026-12-31');
+  assert.equal(AI_CLIENTS.length, 33);
+  assert.equal(new Set(AI_CLIENT_IDS).size, 33);
   assert.deepEqual(AI_CLIENT_IDS, [
     'hermes',
     'goose',
@@ -78,6 +78,10 @@ test('registry/ai-clients.json validates with 23 unique non-PRC open-weight-firs
     'anythingllm',
     'ollama',
     'lmstudio',
+    'open-webui',
+    'continue',
+    'paperclip',
+    'librechat',
     'boodlebox',
     'claude',
     'gemini',
@@ -88,18 +92,24 @@ test('registry/ai-clients.json validates with 23 unique non-PRC open-weight-firs
     'github-copilot',
     'm365-copilot',
     'kiro',
+    'codex',
+    'grok-chat',
+    'perplexity',
+    'jetbrains-ai',
+    'raycast',
+    'warp',
   ]);
-  assert.equal(AI_CLIENTS.slice(0, 13).every((c) => c.localOpenWeight === true), true);
-  assert.equal(AI_CLIENTS.slice(13).every((c) => c.localOpenWeight === false), true);
+  assert.equal(AI_CLIENTS.slice(0, 17).every((c) => c.localOpenWeight === true), true);
+  assert.equal(AI_CLIENTS.slice(17).every((c) => c.localOpenWeight === false), true);
   assert.deepEqual(AI_CLIENT_AUTH_MODES, ['oauth21_dcr', 'pairing_code']);
   assert.deepEqual(DEFAULT_AI_CONNECTOR_SCOPES, ['mcp:read', 'mcp:tools']);
 
   const groups = groupClientsByTier();
   assert.deepEqual(Object.keys(groups), [...CLIENT_TIERS]);
-  assert.equal(groups['oss-team'].length, 8);
-  assert.equal(groups['oss-local'].length, 3);
-  assert.equal(groups.everyday.length, 7);
-  assert.equal(groups.ide.length, 5);
+  assert.equal(groups['oss-team'].length, 11);
+  assert.equal(groups['oss-local'].length, 4);
+  assert.equal(groups.everyday.length, 10);
+  assert.equal(groups.ide.length, 8);
 
   assert.deepEqual(FEATURED_GROUPS, ['open', 'closed']);
   assert.deepEqual(FEATURED_OPEN_CLIENT_IDS, [
@@ -118,7 +128,7 @@ test('registry/ai-clients.json validates with 23 unique non-PRC open-weight-firs
     'claude',
     'm365-copilot',
     'grok',
-    'boodlebox',
+    'codex',
   ]);
   assert.deepEqual(FEATURED_CLIENT_IDS, [...FEATURED_OPEN_CLIENT_IDS, ...FEATURED_CLOSED_CLIENT_IDS]);
   assert.deepEqual(FEATURED_OPEN_CLIENTS.map((c) => c.id), [...FEATURED_OPEN_CLIENT_IDS]);
@@ -205,7 +215,12 @@ test('aliases resolve legacy cursor/windsurf and split Google/Microsoft vendors 
   assert.equal(resolveClientId('claude-code'), 'claude');
   assert.equal(resolveClientId('claude-desktop'), 'claude');
   assert.equal(resolveClientId('chatgpt'), 'openai');
-  assert.equal(resolveClientId('codex'), 'openai');
+  assert.equal(resolveClientId('codex'), 'codex');
+  assert.equal(resolveClientId('codex-desktop'), 'codex');
+  assert.equal(resolveClientId('grok-web'), 'grok-chat');
+  assert.equal(resolveClientId('comet'), 'perplexity');
+  assert.equal(resolveClientId('junie'), 'jetbrains-ai');
+  assert.equal(resolveClientId('warp-terminal'), 'warp');
   assert.equal(resolveClientId('copilot'), 'm365-copilot');
   assert.equal(resolveClientId('vscode'), 'github-copilot');
   assert.equal(resolveClientId('hermes-agent'), 'hermes');
@@ -224,9 +239,10 @@ test('aliases resolve legacy cursor/windsurf and split Google/Microsoft vendors 
     'anythingllm-desktop',
     'anythingllm',
     'codex',
+    'codex-desktop',
     'openai',
   ]);
-  assert.deepEqual(deduped.map((c) => c.id), ['gemini', 'antigravity', 'grok', 'mistral-vibe', 'anythingllm', 'openai']);
+  assert.deepEqual(deduped.map((c) => c.id), ['gemini', 'antigravity', 'grok', 'mistral-vibe', 'anythingllm', 'codex', 'openai']);
 
   assert.throws(() => filterClientsForApp([]), TypeError);
   assert.throws(() => filterClientsForApp(['deepseek']), /China-hosted/);
@@ -526,6 +542,26 @@ test('renderClientRecipe renders JSON, TOML, YAML, deeplinks, and auth metadata 
   assert.equal(boodlebox.stdioConfig, null);
   assert.equal(boodlebox.configPaths, null);
 
+  const cont = renderClientRecipe('continue', cfg);
+  assert.equal(
+    cont.remoteConfig,
+    'mcpServers:\n  - name: "demo"\n    type: streamable-http\n    url: "https://demo.example.org/mcp"',
+  );
+  assert.equal(
+    cont.stdioConfig,
+    'mcpServers:\n  - name: "demo"\n    command: npx\n    args:\n      - "-y"\n      - "@example/demo-mcp"',
+  );
+
+  const librechat = renderClientRecipe('librechat', cfg);
+  assert.deepEqual(JSON.parse(librechat.remoteConfig), {
+    mcpServers: { demo: { type: 'http', url: cfg.mcpUrl } },
+  });
+  assert.deepEqual(JSON.parse(librechat.stdioConfig), {
+    mcpServers: { demo: { command: 'npx', args: ['-y', '@example/demo-mcp'] } },
+  });
+
+  assert.equal(getClient('codex')?.recommended, false);
+
   assert.throws(() => renderClientRecipe('claude', { ...cfg, mcpUrl: 'http://demo.example.org/mcp' }), TypeError);
   assert.throws(() => renderClientRecipe('claude', { ...cfg, mcpUrl: 'https://user:pass@demo.example.org/mcp' }), TypeError);
   assert.throws(() => renderClientRecipe('claude', { ...cfg, mcpUrl: 'https://chat.deepseek.com/mcp' }), TypeError);
@@ -553,7 +589,7 @@ test('exports are deeply frozen and load without globalThis.structuredClone', as
   delete globalThis.structuredClone;
   try {
     const mod = await import('./index.mjs?no-structured-clone=1');
-    assert.equal(mod.validateRegistry().count, 23);
+    assert.equal(mod.validateRegistry().count, 33);
     assert.equal(mod.validateOAuthProvidersRegistry().count, 15);
   } finally {
     if (prevDesc) {
@@ -678,7 +714,7 @@ test('Draft 2020-12 JSON Schemas validate both live registries and reject invali
   assert.deepEqual(Object.keys(aiSchema.$defs.configPaths.properties), [...CONFIG_PLATFORMS]);
   assert.deepEqual(clientProps.featuredGroup.anyOf[1].enum, [...FEATURED_GROUPS]);
   assert.deepEqual(oauthSchema.$defs.oauthProvider.properties.tier.enum, [...OAUTH_PROVIDER_TIERS]);
-  assert.equal(clientProps.remoteConfigKind.enum.length, 14);
+  assert.equal(clientProps.remoteConfigKind.enum.length, 15);
 
   // Negative fixtures for ai-clients.schema.json.
   const badClientSlug = structuredClone(aiClientsRaw);

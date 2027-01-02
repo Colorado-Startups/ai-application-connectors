@@ -123,12 +123,12 @@ import {
 } from '@colorado-startups/ai-application-connectors/connect';
 import { buildDirectoryPackage, buildServerJson, buildZip, parsePackCli, runPackCli } from '@colorado-startups/ai-application-connectors/pack';
 
-assert.equal(AI_CLIENTS.length, 23);
+assert.equal(AI_CLIENTS.length, 33);
 assert.equal(FEATURED_OPEN_CLIENT_IDS.length, 7);
 assert.equal(FEATURED_CLOSED_CLIENT_IDS.length, 7);
 assert.equal(OAUTH_PROVIDERS.length, 15);
 const summary = validateRegistry();
-assert.equal(summary.count, 23);
+assert.equal(summary.count, 33);
 assert.equal(summary.oauthProviderCount, 15);
 assert.equal(summary.featuredOpenCount, 7);
 assert.equal(summary.featuredClosedCount, 7);
@@ -140,7 +140,7 @@ assert.equal(getClient('hermes')?.id, 'hermes');
 assert.equal(getOAuthProvider('apple')?.id, 'apple');
 assert.equal(isBlockedPrcHost('deepseek.com'), true);
 
-assert.equal(clientsJson.clients.length, 23);
+assert.equal(clientsJson.clients.length, 33);
 assert.equal(oauthJson.providers.length, 15);
 assert.equal(clientsSchema.$schema, 'https://json-schema.org/draft/2020-12/schema');
 assert.equal(oauthSchema.$schema, 'https://json-schema.org/draft/2020-12/schema');
@@ -239,7 +239,7 @@ assert.equal(typeof runPackCli, 'function');
     assert.equal(serverJson.name, 'io.github.example/smoke-app');
 
     const bundleJson = JSON.parse(readFileSync(join(outDir, 'directories-bundle.json'), 'utf8'));
-    assert.equal(Object.keys(bundleJson.clientConfigs).length, 23);
+    assert.equal(Object.keys(bundleJson.clientConfigs).length, 33);
 
     const missingFlagRun = spawnSync(binPath, [], { cwd: fixtureDir, encoding: 'utf8' });
     assert.equal(missingFlagRun.status, 2);
@@ -271,7 +271,7 @@ assert.equal(typeof runPackCli, 'function');
       XDG_DATA_HOME: join(fixtureDir, 'xdg-data'),
     };
     const listOut = JSON.parse(execFileSync(connectBinPath, ['list'], { cwd: fixtureDir, env: connectEnv, encoding: 'utf8' }));
-    assert.equal(listOut.count, 23);
+    assert.equal(listOut.count, 33);
 
     const smokeTarget = join(fixtureDir, 'smoke-claude.json');
     const dryOut = JSON.parse(execFileSync(

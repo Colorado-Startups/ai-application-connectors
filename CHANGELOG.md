@@ -8,6 +8,22 @@ All notable changes to `@colorado-startups/ai-application-connectors` are record
 - Starting at `1.0.0`: follows [Semantic Versioning 2.0.0](https://semver.org/).
 - Git release tags use the form `vX.Y.Z` and must match `package.json` `version`.
 
+## [0.4.0] - 2027-01-01
+
+Minor release expanding the canonical non-PRC AI client registry from 23 to 33 applications (`schemaVersion` `1.3.0`), adding 10 non-PRC apps from Colorado Startups' Q4 2026 roster while preserving strict `PRC_BLOCKED_DOMAINS` and `PRC_EXCLUDED_TOKENS` guardrails, promoting `codex` into Top 7 closed slot 7, and keeping `boodlebox` as a non-featured compatibility entry.
+
+### Added
+
+- **4 Light Side (`localOpenWeight: true`, `oss: true`) entries (`17` total):** `open-webui`, `continue` (recipe-only `continueYaml` sequence), `paperclip`, and `librechat` (`mcpServersHttp` emitting `type: "http"` for Streamable HTTP). (`cherry-studio` is excluded because it is PRC-headquartered and its docs redirect to a `.cn` domain.)
+- **6 Dark Side (`localOpenWeight: false`, `oss: false`) entries (`16` total):** `codex` (file-based TOML, `recommended: false` matching all closed clients), `grok-chat`, `perplexity`, `jetbrains-ai`, `raycast`, and `warp` (file-based JSON).
+- **New recipe kind `continueYaml`:** Added to `registry/index.mjs`, `registry/index.d.ts`, and `schema/ai-clients.schema.json` to emit Continue's documented `mcpServers:` YAML list format (`- name: ...`, `type: streamable-http`, `url:` for remote; `command: npx`, `args:` for stdio).
+
+### Changed
+
+- **Featured Top 7 closed roster:** Replaced `boodlebox` with `codex` at rank `7` (`boodlebox` remains in the registry with `recommended: false`, `featuredGroup: null`, `featuredRank: null` for backwards compatibility).
+- **Alias split for `codex`:** Removed `codex`, `codex-desktop`, and `codex-cli` aliases from `openai` (now owned by `codex`). Both `openai` and `codex` intentionally keep `configFormat: "toml"` targeting `~/.codex/config.toml` for backwards compatibility with existing `openai` connect callers and tests.
+- **Tiers and counts:** `33` clients total (`11` `oss-team`, `4` `oss-local`, `10` `everyday`, `8` `ide`; `23` file-based, `10` portal).
+
 ## [0.3.2] - 2026-12-30
 
 Patch release emitting `type: "http"` for remote `claude-code` and `jan` Streamable HTTP configs (`#49`) and preferring Kilo Code's default `kilo.jsonc` with `kilo.json` fallback (`#50`) (`#51`).

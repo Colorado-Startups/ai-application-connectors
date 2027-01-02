@@ -1,10 +1,10 @@
 # ai-application-connectors
 
-Open-source (`Apache-2.0`) single source of truth for **23 non-PRC AI desktop and CLI applications** (13 open-source and open-weight first, 10 commercial and cloud, with locked Top 7 open and Top 7 closed metadata) and **15 OAuth 2.0 / OIDC auth-capability mappings**, with zero runtime dependencies.
+Open-source (`Apache-2.0`) single source of truth for **33 non-PRC AI desktop and CLI applications** (17 open-source and open-weight first, 16 commercial and cloud, with locked Top 7 open and Top 7 closed metadata) and **15 OAuth 2.0 / OIDC auth-capability mappings**, with zero runtime dependencies.
 
 ```mermaid
 flowchart LR
-  R["registry/ai-clients.json<br/>23 non-PRC AI apps"] --> API["Pure ESM API<br/>Zero node:* imports"]
+  R["registry/ai-clients.json<br/>33 non-PRC AI apps"] --> API["Pure ESM API<br/>Zero node:* imports"]
   O["registry/oauth-providers.json<br/>15 OAuth/OIDC providers"] --> API
   API --> CK["character-kit (AAC-4)"]
   API --> PQ["post-quantum-encrypted-logins (AAC-6)"]
@@ -15,25 +15,25 @@ flowchart LR
 
 | Module | Export / File | Purpose |
 | --- | --- | --- |
-| Canonical 23-AI-app registry | [`registry/ai-clients.json`](registry/ai-clients.json) | 23 unique open-weight-first entries (`hermes` through `kiro`, including `boodlebox`), locked Top 7 Open / Top 7 Closed metadata, legacy `cursor`/`windsurf` aliases, per-OS `configPaths` templates (`darwin`, `linux`, `win32`), CLI/config recipe templates, and auth-capability fields |
+| Canonical 33-AI-app registry | [`registry/ai-clients.json`](registry/ai-clients.json) | 33 unique open-weight-first entries (`hermes` through `warp`, including `boodlebox`), locked Top 7 Open / Top 7 Closed metadata, legacy `cursor`/`windsurf` aliases, per-OS `configPaths` templates (`darwin`, `linux`, `win32`), CLI/config recipe templates, and auth-capability fields |
 | Canonical 15 OAuth/OIDC metadata | [`registry/oauth-providers.json`](registry/oauth-providers.json) | 15 provider endpoint and capability records (`featured`, `ai-app`, `community`) with PKCE, OIDC, `responseMode`, and `clientAuth` metadata; zero secrets |
 | Portable pure-ESM SDK | [`registry/index.mjs`](registry/index.mjs), [`index.mjs`](index.mjs) | Lookup, alias resolution, tier grouping, Top 7 featured exports (`getFeaturedClients`), safe recipe rendering (`vibeTomlArray` included), `CONFIG_PLATFORMS` and `configPaths` validation, cross-registry validation, and 23 `PRC_BLOCKED_DOMAINS` egress checks (`node:*`-free, `structuredClone`-free) |
-| Atomic `0600` config writers, path detection & CLI (`AAC-2`, `AAC-9`, `AAC-10`) | [`connect/index.mjs`](connect/index.mjs), [`connect/paths.mjs`](connect/paths.mjs), [`connect/writer.mjs`](connect/writer.mjs), [`connect/cli.mjs`](connect/cli.mjs) | Node-only subpath (`@colorado-startups/ai-application-connectors/connect`) and `ai-connectors-connect` CLI `bin` (`list`, `connect`, `disconnect`) for cross-platform `resolveClientConfigPath()` (preferring Kilo `kilo.jsonc` with `kilo.json` fallback), `lstatSync`-only symlink-safe `detectInstalledClients()`, `mcpServersHttp` (`type: "http"` for remote `claude-code` and `jan`), `transport: 'stdio'` writes across all 21 file-based clients (never spawning `npx`), `dryRun: true` previews, and comment-preserving JSONC, TOML (keyed `[mcp_servers.<slug>]` and `[[mcp_servers]]` arrays for Mistral Vibe), and indent-aware YAML upserts/removals with symlink refusal, mode `0600` enforcement, and timestamped `.bak` backups |
+| Atomic `0600` config writers, path detection & CLI (`AAC-2`, `AAC-9`, `AAC-10`) | [`connect/index.mjs`](connect/index.mjs), [`connect/paths.mjs`](connect/paths.mjs), [`connect/writer.mjs`](connect/writer.mjs), [`connect/cli.mjs`](connect/cli.mjs) | Node-only subpath (`@colorado-startups/ai-application-connectors/connect`) and `ai-connectors-connect` CLI `bin` (`list`, `connect`, `disconnect`) for cross-platform `resolveClientConfigPath()` (preferring Kilo `kilo.jsonc` with `kilo.json` fallback), `lstatSync`-only symlink-safe `detectInstalledClients()`, `mcpServersHttp` (`type: "http"` for remote `claude-code` and `jan`), `transport: 'stdio'` writes across all 23 file-based clients (never spawning `npx`), `dryRun: true` previews, and comment-preserving JSONC, TOML (keyed `[mcp_servers.<slug>]` and `[[mcp_servers]]` arrays for Mistral Vibe), and indent-aware YAML upserts/removals with symlink refusal, mode `0600` enforcement, and timestamped `.bak` backups |
 | Zero-dep ZIP & directory packagers (`AAC-3`) | [`pack/index.mjs`](pack/index.mjs), [`pack/zip.mjs`](pack/zip.mjs), [`pack/manifests.mjs`](pack/manifests.mjs), [`pack/cli.mjs`](pack/cli.mjs) | Node-only subpath (`@colorado-startups/ai-application-connectors/pack`) and `ai-connectors-pack` CLI `bin` for deterministic ZIP builds (`crc32`, path-traversal guards), `server.json`, `.mcpb`, OpenAI Plugin ZIP, M365 Copilot `v1.24`/`v1.4`/`v2.4` (with `1.19`/`v1.3` option), Claude Directory, and multi-directory CLI (`--directory-bundle`) |
-| Release & tarball verification (`AAC-5`) | [`tools/check-pack.mjs`](tools/check-pack.mjs), [`CHANGELOG.md`](CHANGELOG.md), [`.github/workflows/release.yml`](.github/workflows/release.yml) | Offline tarball install, `files` allowlist and subpath verification (`npm run check:pack`), release changelog (`v0.3.2` live on npm), and tag-triggered OIDC trusted npm publishing (`--provenance`) |
+| Release & tarball verification (`AAC-5`) | [`tools/check-pack.mjs`](tools/check-pack.mjs), [`CHANGELOG.md`](CHANGELOG.md), [`.github/workflows/release.yml`](.github/workflows/release.yml) | Offline tarball install, `files` allowlist and subpath verification (`npm run check:pack`), release changelog (`v0.4.0`), and tag-triggered OIDC trusted npm publishing (`--provenance`) |
 | Draft 2020-12 JSON Schemas (`AAC-12`) | [`schema/ai-clients.schema.json`](schema/ai-clients.schema.json), [`schema/oauth-providers.schema.json`](schema/oauth-providers.schema.json) | Canonical Draft 2020-12 schemas mirroring `validateRegistry()` and `validateOAuthProvidersRegistry()` for Rust/Tauri, Python/Go, and JSON editors |
 | Portability CI (`AAC-11`) | [`test/workerd.test.mjs`](test/workerd.test.mjs), [`test/workerd.capnp`](test/workerd.capnp), [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Pinned dev-only `workerd` suite (zero `nodejs_compat`) and Node `24`/`26` CI jobs proving zero-`node:*` portability of `.` and `./registry` |
 | Freshness & OIDC drift audit (`AAC-13`) | [`tools/check-freshness.mjs`](tools/check-freshness.mjs), [`tools/check-freshness.test.mjs`](tools/check-freshness.test.mjs), [`.github/workflows/freshness-audit.yml`](.github/workflows/freshness-audit.yml) | Zero-dep, read-only doc URL, private/PRC-redirect, exact OIDC Discovery 1.0 `issuer`/endpoint, and stale `checkedAt` audit with offline unit tests and manual/weekly workflow |
 | Type declarations | [`registry/index.d.ts`](registry/index.d.ts), [`connect/index.d.ts`](connect/index.d.ts), [`pack/index.d.ts`](pack/index.d.ts), [`index.d.ts`](index.d.ts) | Strict TypeScript definitions |
 
-## Tier Breakdown (23 AI Applications)
+## Tier Breakdown (33 AI Applications)
 
 | Tier | Count | Canonical IDs |
 | --- | --- | --- |
-| `oss-team` | `8` | `hermes`, `goose`, `openclaw`, `openhands`, `opencode`, `mistral-vibe`, `kilo`, `cline` |
-| `oss-local` | `3` | `jan`, `anythingllm`, `ollama` |
-| `everyday` | `7` | `boodlebox`, `claude`, `gemini`, `antigravity`, `openai`, `grok`, `m365-copilot` |
-| `ide` | `5` | `zed`, `lmstudio`, `devin`, `github-copilot`, `kiro` |
+| `oss-team` | `11` | `hermes`, `goose`, `openclaw`, `openhands`, `opencode`, `mistral-vibe`, `kilo`, `cline`, `continue`, `paperclip`, `librechat` |
+| `oss-local` | `4` | `jan`, `anythingllm`, `ollama`, `open-webui` |
+| `everyday` | `10` | `boodlebox`, `claude`, `gemini`, `antigravity`, `openai`, `grok`, `m365-copilot`, `grok-chat`, `perplexity`, `raycast` |
+| `ide` | `8` | `zed`, `lmstudio`, `devin`, `github-copilot`, `kiro`, `codex`, `jetbrains-ai`, `warp` |
 
 ## Locked Top 7 Open / Top 7 Closed
 
@@ -45,7 +45,7 @@ flowchart LR
 | `4` | `openhands` | `claude` |
 | `5` | `anythingllm` | `m365-copilot` |
 | `6` | `goose` | `grok` |
-| `7` | `zed` | `boodlebox` |
+| `7` | `zed` | `codex` |
 
 ## OAuth/OIDC Provider Tiers (15 Providers)
 
@@ -69,7 +69,7 @@ import {
 } from '@colorado-startups/ai-application-connectors';
 
 const summary = validateRegistry();
-// { count: 23, oauthProviderCount: 15, featuredOpenCount: 7, featuredClosedCount: 7, checkedAt: '2026-12-30' }
+// { count: 33, oauthProviderCount: 15, featuredOpenCount: 7, featuredClosedCount: 7, checkedAt: '2026-12-31' }
 
 const canonical = resolveClientId('windsurf'); // 'antigravity'
 const hermes = getClient('hermes');

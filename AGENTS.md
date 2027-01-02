@@ -9,7 +9,7 @@ flowchart LR
 
 | Topic | Rule |
 | --- | --- |
-| What this repo is | Standalone Apache-2.0 registry (`@colorado-startups/ai-application-connectors`) of 23 non-PRC AI desktop/CLI apps (with locked Top 7 open/closed metadata), 15 OAuth/OIDC capability mappings, atomic `0600` JSONC/TOML/YAML MCP config writers (`AAC-2`), and zero-dep ZIP and multi-directory MCP packagers (`AAC-3`) |
+| What this repo is | Standalone Apache-2.0 registry (`@colorado-startups/ai-application-connectors`) of 33 non-PRC AI desktop/CLI apps (with locked Top 7 open/closed metadata), 15 OAuth/OIDC capability mappings, atomic `0600` JSONC/TOML/YAML MCP config writers (`AAC-2`), and zero-dep ZIP and multi-directory MCP packagers (`AAC-3`) |
 | Scope boundary | Reusable connector registry and plumbing only. Zero OAuth client secrets, zero product-specific branding, zero Hero Agent copy |
 | Portability | `index.mjs` and `registry/index.mjs` must have zero `node:*` imports and zero `structuredClone` calls so they run in Node, `workerd`, and WebKit |
 | Build and test | `npm run check:dashes`, `npm run typecheck`, `npm test`, `npm run test:workerd`, `npm run check:pack` |

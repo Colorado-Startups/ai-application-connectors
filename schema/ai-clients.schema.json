@@ -238,6 +238,7 @@
             "opencodeMcp",
             "gooseYaml",
             "hermesYaml",
+            "continueYaml",
             "tomlMcpServers",
             "vibeTomlArray",
             "vscodeServers",
