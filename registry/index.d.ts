@@ -28,6 +28,7 @@ export type RemoteConfigKind =
   | 'opencodeMcp'
   | 'gooseYaml'
   | 'hermesYaml'
+  | 'continueYaml'
   | 'tomlMcpServers'
   | 'vibeTomlArray'
   | 'vscodeServers'

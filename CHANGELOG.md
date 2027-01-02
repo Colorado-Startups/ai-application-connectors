@@ -14,8 +14,9 @@ Minor release expanding the canonical non-PRC AI client registry from 23 to 33 a
 
 ### Added
 
-- **4 Light Side (`localOpenWeight: true`, `oss: true`) entries (`17` total):** `open-webui`, `continue`, `paperclip`, and `librechat`. (`cherry-studio` is excluded because it is PRC-headquartered and its docs redirect to a `.cn` domain.)
-- **6 Dark Side (`localOpenWeight: false`, `oss: false`) entries (`16` total):** `codex` (file-based TOML), `grok-chat`, `perplexity`, `jetbrains-ai`, `raycast`, and `warp` (file-based JSON).
+- **4 Light Side (`localOpenWeight: true`, `oss: true`) entries (`17` total):** `open-webui`, `continue` (recipe-only `continueYaml` sequence), `paperclip`, and `librechat` (`mcpServersHttp` emitting `type: "http"` for Streamable HTTP). (`cherry-studio` is excluded because it is PRC-headquartered and its docs redirect to a `.cn` domain.)
+- **6 Dark Side (`localOpenWeight: false`, `oss: false`) entries (`16` total):** `codex` (file-based TOML, `recommended: false` matching all closed clients), `grok-chat`, `perplexity`, `jetbrains-ai`, `raycast`, and `warp` (file-based JSON).
+- **New recipe kind `continueYaml`:** Added to `registry/index.mjs`, `registry/index.d.ts`, and `schema/ai-clients.schema.json` to emit Continue's documented `mcpServers:` YAML list format (`- name: ...`, `type: streamable-http`, `url:` for remote; `command: npx`, `args:` for stdio).
 
 ### Changed
 

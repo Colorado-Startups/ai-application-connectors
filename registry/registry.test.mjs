@@ -542,6 +542,26 @@ test('renderClientRecipe renders JSON, TOML, YAML, deeplinks, and auth metadata 
   assert.equal(boodlebox.stdioConfig, null);
   assert.equal(boodlebox.configPaths, null);
 
+  const cont = renderClientRecipe('continue', cfg);
+  assert.equal(
+    cont.remoteConfig,
+    'mcpServers:\n  - name: "demo"\n    type: streamable-http\n    url: "https://demo.example.org/mcp"',
+  );
+  assert.equal(
+    cont.stdioConfig,
+    'mcpServers:\n  - name: "demo"\n    command: npx\n    args:\n      - "-y"\n      - "@example/demo-mcp"',
+  );
+
+  const librechat = renderClientRecipe('librechat', cfg);
+  assert.deepEqual(JSON.parse(librechat.remoteConfig), {
+    mcpServers: { demo: { type: 'http', url: cfg.mcpUrl } },
+  });
+  assert.deepEqual(JSON.parse(librechat.stdioConfig), {
+    mcpServers: { demo: { command: 'npx', args: ['-y', '@example/demo-mcp'] } },
+  });
+
+  assert.equal(getClient('codex')?.recommended, false);
+
   assert.throws(() => renderClientRecipe('claude', { ...cfg, mcpUrl: 'http://demo.example.org/mcp' }), TypeError);
   assert.throws(() => renderClientRecipe('claude', { ...cfg, mcpUrl: 'https://user:pass@demo.example.org/mcp' }), TypeError);
   assert.throws(() => renderClientRecipe('claude', { ...cfg, mcpUrl: 'https://chat.deepseek.com/mcp' }), TypeError);
@@ -694,7 +714,7 @@ test('Draft 2020-12 JSON Schemas validate both live registries and reject invali
   assert.deepEqual(Object.keys(aiSchema.$defs.configPaths.properties), [...CONFIG_PLATFORMS]);
   assert.deepEqual(clientProps.featuredGroup.anyOf[1].enum, [...FEATURED_GROUPS]);
   assert.deepEqual(oauthSchema.$defs.oauthProvider.properties.tier.enum, [...OAUTH_PROVIDER_TIERS]);
-  assert.equal(clientProps.remoteConfigKind.enum.length, 14);
+  assert.equal(clientProps.remoteConfigKind.enum.length, 15);
 
   // Negative fixtures for ai-clients.schema.json.
   const badClientSlug = structuredClone(aiClientsRaw);

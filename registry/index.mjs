@@ -160,6 +160,7 @@ const VALID_REMOTE_KINDS = new Set([
   'opencodeMcp',
   'gooseYaml',
   'hermesYaml',
+  'continueYaml',
   'tomlMcpServers',
   'vibeTomlArray',
   'vscodeServers',
@@ -775,6 +776,13 @@ function renderRemoteConfig(client, { slug, name, url }) {
         `    url: "${escapeYamlDoubleQuoted(url)}"`,
         '    auth: oauth',
       ].join('\n');
+    case 'continueYaml':
+      return [
+        'mcpServers:',
+        `  - name: "${escapeYamlDoubleQuoted(slug)}"`,
+        '    type: streamable-http',
+        `    url: "${escapeYamlDoubleQuoted(url)}"`,
+      ].join('\n');
     default:
       throw new TypeError(`Unsupported remoteConfigKind: ${client.remoteConfigKind}`);
   }
@@ -818,6 +826,15 @@ function renderStdioConfig(client, { slug, name, pkg }) {
       return [
         'mcp_servers:',
         `  ${slug}:`,
+        '    command: npx',
+        '    args:',
+        '      - "-y"',
+        `      - "${escapeYamlDoubleQuoted(pkg)}"`,
+      ].join('\n');
+    case 'continueYaml':
+      return [
+        'mcpServers:',
+        `  - name: "${escapeYamlDoubleQuoted(slug)}"`,
         '    command: npx',
         '    args:',
         '      - "-y"',

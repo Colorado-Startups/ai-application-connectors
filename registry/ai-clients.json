@@ -562,7 +562,7 @@
       "remoteCliTemplate": null,
       "stdioCliTemplate": null,
       "deeplinkTemplate": null,
-      "remoteConfigKind": "mcpServers",
+      "remoteConfigKind": "continueYaml",
       "stepsTemplate": [
         "Open ~/.continue/config.yaml in Continue.",
         "Add {slug} under mcpServers with type streamable-http and your {name} MCP URL.",
@@ -628,7 +628,7 @@
       "remoteCliTemplate": null,
       "stdioCliTemplate": null,
       "deeplinkTemplate": null,
-      "remoteConfigKind": "mcpServers",
+      "remoteConfigKind": "mcpServersHttp",
       "stepsTemplate": [
         "Open librechat.yaml on your LibreChat host.",
         "Add {slug} under mcpServers with type streamable-http and your {name} MCP URL.",
@@ -1014,7 +1014,7 @@
       "oss": false,
       "localOpenWeight": false,
       "mcpApps": false,
-      "recommended": true,
+      "recommended": false,
       "featuredGroup": "closed",
       "featuredRank": 7,
       "licenseNote": null,
